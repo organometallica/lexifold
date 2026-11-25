@@ -11,3 +11,5 @@ export_credentials.cfg
 *.p12
 *.pfx
 *.mobileprovision
+
+/data/alpha_build.json

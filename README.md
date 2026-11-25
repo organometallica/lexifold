@@ -121,3 +121,8 @@ Run the solver fixture suite with `godot --headless --path . --script res://test
 ## Run formats
 
 The format selector defaults to **Standard · 5 stages** with the expanded catalog. Choose **Extended** for the experimental eight-stage run, or **Classic** to reproduce the M3.3 pool. Easy, Normal and Hard are available in each format. Resume keeps the format in which the run began. See the [format specification](docs/M3_4_EXTENDED.md) and [balance report](docs/M3_4_BALANCE.md). For stress-fixture measurements, see [late-run performance](docs/M3_4_PERFORMANCE.md).
+
+
+The [closed alpha release record](docs/CLOSED_ALPHA.md) identifies the portable Windows archive and private source checkpoint. The closed-alpha preset hides developer controls and bundles player guidance and third-party notices.
+
+See [Cross-platform development](docs/CROSS_PLATFORM.md) for controller mappings, touch gestures, Practice resume, export commands, and current device verification.

@@ -93,6 +93,7 @@ var _score_panel: PanelContainer
 var _details_button: Button
 var _details_space: Control
 var _compact_layout := false
+var _sidebar: VBoxContainer
 var _slice_previous: Button
 var _slice_next: Button
 var _axis_button: Button
@@ -109,7 +110,21 @@ var _rack_drag_slot := -1
 var _inspect: AcceptDialog
 var _inspect_text: TextEdit
 var _pointer_line: Label
+enum Action { SELECT_TILE, SELECT_CELL, PLACE, RETURN_TILE, REORDER, SHUFFLE,
+	DIRECTION, SLICE, MOVE, ORBIT, PAN, ZOOM, FIT, UNDO, CLEAR, CONFIRM, PASS,
+	EXCHANGE, POWERS, FINDER, REVEAL, ADOPT, PAUSE }
+
+var input_device := "keyboard"
+var _suspended := false
+var _practice_persistent := false
+var _resume_practice_button: Button
+var _motion_setting: CheckBox
+var practice_checkpoint_path := "user://practice_run.dat"
 var _developer := false
+var _report_result_button: Button
+var _playtest_dialog: ConfirmationDialog
+var _playtest_text: TextEdit
+var _playtest_status: Label
 var _reduced_motion := false
 var _seed_field: LineEdit
 var _mode_picker: OptionButton
@@ -117,6 +132,17 @@ var _fixtures: Array
 var _pause: PopupPanel
 var _modal: ConfirmationDialog
 var _assign: ConfirmationDialog
+var _blank_choice: OptionButton
+var _pad_repeat := 0.0
+var _touch_id := -1
+var _native_fingers: Dictionary = {}
+var _touch_release_guard := false
+var _touch_start := Vector2.ZERO
+var _touch_tile: Dictionary = {}
+var _touch_preview: Control
+var _touch_blocked := false
+var _touch_rack_slot := -1
+var _pad_direction := Vector2i.ZERO
 var _exchange_dialog: ConfirmationDialog
 var _exchange_options: HFlowContainer
 var _blank_input: LineEdit
@@ -168,7 +194,8 @@ func _ready() -> void:
 			if format != null:
 				_formats[id] = format
 	_lexicon = LexifoldLexicon.load_bundled()
-	_fixtures = LexifoldBoardFixtures.load_specs()
+	if not OS.has_feature("closed_alpha"):
+		_fixtures = LexifoldBoardFixtures.load_specs()
 	var backdrop := ColorRect.new()
 	backdrop.color = BACK
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -183,7 +210,7 @@ func _ready() -> void:
 	_menu_page.show()
 
 
-func start_practice(seed_value: int, fixture: int = -1) -> void:
+func start_practice(seed_value: int, fixture: int = -1, persist := false) -> void:
 	_finish_scoring(false)
 	if _rules == null or _lexicon == null:
 		return
@@ -195,7 +222,35 @@ func start_practice(seed_value: int, fixture: int = -1) -> void:
 		run = LexifoldBoardFixtures.start(_fixtures[fixture], seed_value, _rules, _lexicon)
 	else:
 		run = LexifoldRunController.start(seed_value, _rules, _lexicon, LexifoldRunState.Mode.PRACTICE)
+	_practice_persistent = persist and fixture < 0
+	if _practice_persistent and not _initialize_checkpoint(run, practice_checkpoint_path):
+		_show_checkpoint_failure()
+		return
 	_begin_session(run)
+
+
+func _initialize_checkpoint(run: LexifoldRunController, path: String) -> bool:
+	if not run.set_autosave(path, true):
+		return false
+	# Do not let a previous run become the recovery candidate of a new run.
+	if FileAccess.file_exists(path + ".backup"):
+		run.write_checkpoint(path + ".backup")
+	return true
+
+
+func _resume_practice() -> void:
+	var content: LexifoldRulesContent = _formats.get("classic", _rules)
+	for path in [practice_checkpoint_path, practice_checkpoint_path + ".backup"]:
+		var run := LexifoldRunController.read_checkpoint(path, content, _lexicon)
+		if run != null and run.read_state().mode == LexifoldRunState.Mode.PRACTICE:
+			_seed = run.read_state().seed
+			_fixture = -1
+			_practice_persistent = true
+			run.set_autosave(practice_checkpoint_path, false)
+			_begin_session(run)
+			return
+	_standard_error.text = "No compatible Practice checkpoint was found."
+	_standard_error.show()
 
 
 func start_standard(seed_value: int, difficulty: LexifoldRunState.Difficulty,
@@ -206,12 +261,9 @@ func start_standard(seed_value: int, difficulty: LexifoldRunState.Difficulty,
 	var run := LexifoldRunController.start(seed_value, content, _lexicon,
 		LexifoldRunState.Mode.STANDARD, difficulty, session.state.roguelike if replay_policy else enable_roguelike,
 		session.state.solver_rules if replay_policy else true)
-	if not run.set_autosave(standard_checkpoint_path, true):
+	if not _initialize_checkpoint(run, standard_checkpoint_path):
 		_show_checkpoint_failure()
 		return
-	# A prior run must never become the fallback for a successfully started new run.
-	if FileAccess.file_exists(standard_checkpoint_path + ".backup"):
-		run.write_checkpoint(standard_checkpoint_path + ".backup")
 	_seed = seed_value
 	_fixture = -1
 	_begin_session(run)
@@ -250,12 +302,13 @@ func _menu_from_game() -> void:
 	_game_page.hide()
 	_resume_standard_button.visible = FileAccess.file_exists(standard_checkpoint_path) or \
 		FileAccess.file_exists(standard_checkpoint_path + ".backup")
+	_update_practice_resume()
 	_standard_error.hide()
 	_menu_page.show()
 
 
 func _show_checkpoint_failure() -> void:
-	var message := "Could not save the Standard run. Check storage and try again."
+	var message := "Could not save the run. Check storage and try again."
 	if _game_page.visible:
 		_notice = message
 		_refresh()
@@ -270,7 +323,7 @@ func _restart_session() -> void:
 	if session.state.mode == LexifoldRunState.Mode.STANDARD:
 		start_standard(_seed, session.state.difficulty, true)
 	else:
-		start_practice(_seed, _fixture)
+		start_practice(_seed, _fixture, _practice_persistent)
 
 
 func _begin_session(run: LexifoldRunController) -> void:
@@ -323,6 +376,11 @@ func _build_menu() -> void:
 	var box := _inside(panel, 28)
 	_text(box, "LEXIFOLD", 48, INK)
 	_text(box, "Build words across three planes.", 18, DIM)
+	_text(box, LexifoldPlaytestReport.build_info().version, 14, DIM)
+	var help_row := HBoxContainer.new()
+	box.add_child(help_row)
+	_button(help_row, "How to play", _show_quick_start)
+	_button(help_row, "Playtest report", _show_playtest_report)
 	_gap(box, 10)
 	var standard_options := HBoxContainer.new()
 	box.add_child(standard_options)
@@ -354,16 +412,27 @@ func _build_menu() -> void:
 	_resume_standard_button.visible = FileAccess.file_exists(standard_checkpoint_path) or \
 		FileAccess.file_exists(standard_checkpoint_path + ".backup")
 	var start := _button(box, "Start practice", _start_from_menu)
+	_resume_practice_button = _button(box, "Resume Practice", _resume_practice)
+	_update_practice_resume()
 	start.add_theme_stylebox_override("normal", _style(Color("#326455"), Color("#75b4a0"), 8))
 	if _rules == null or _lexicon == null:
 		start.disabled = true
 		_text(box, "The rules or offline dictionary could not be loaded.", 15, GOLD)
 	var motion := CheckBox.new()
+	_motion_setting = motion
 	motion.text = "Reduce camera motion"
 	motion.custom_minimum_size.y = 44
 	box.add_child(motion)
-	motion.toggled.connect(func(value: bool) -> void: _reduced_motion = value)
+	var motion_config := ConfigFile.new()
+	motion_config.load(settings_path)
+	_reduced_motion = bool(motion_config.get_value("display", "reduced_motion", false))
+	motion.set_pressed_no_signal(_reduced_motion)
+	motion.toggled.connect(_set_reduced_motion)
 	_menu_values = _value_checkbox(box)
+	if OS.has_feature("closed_alpha"):
+		if not start.disabled:
+			start.grab_focus()
+		return
 	var dev := CheckBox.new()
 	dev.text = "Developer diagnostics"
 	dev.custom_minimum_size.y = 44
@@ -454,7 +523,7 @@ func _build_game() -> void:
 	_insight_label = _text(powers, "", 19, MINT)
 	_powers_button = _button(powers, "Powers", _show_powers)
 	powers.hide()
-	_button(header, "Pause  Esc", _open_pause)
+	_button(header, "Pause", func() -> void: dispatch(Action.PAUSE), "Pause (Esc / Menu)")
 
 	_boon_strip = HFlowContainer.new()
 	page.add_child(_boon_strip)
@@ -488,7 +557,7 @@ func _build_game() -> void:
 		control.preset = preset
 		control.tooltip_text = ["Face-on construction", "Angled orthographic", "Isometric inspection", "Fit board"][preset]
 		control.accessibility_name = control.tooltip_text
-		control.custom_minimum_size = Vector2(39, 39)
+		control.custom_minimum_size = Vector2(44, 44)
 		tools.add_child(control)
 		control.pressed.connect(func() -> void:
 			if _can_camera():
@@ -500,8 +569,8 @@ func _build_game() -> void:
 				view.grab_focus()
 				_refresh())
 		_preset_buttons.append(control)
-	view.cell_chosen.connect(_choose_cell)
-	view.tile_dropped.connect(_drop_on_board)
+	view.cell_chosen.connect(func(cell: Vector3i) -> void: dispatch(Action.SELECT_CELL, cell))
+	view.tile_dropped.connect(func(tile: Dictionary, cell: Vector3i) -> void: dispatch(Action.PLACE, {"tile": tile, "cell": cell}))
 	view.transition_finished.connect(_refresh)
 	view.camera_changed.connect(_refresh)
 	var aids := HBoxContainer.new()
@@ -532,6 +601,7 @@ func _build_game() -> void:
 
 	_values_control = _value_checkbox(aids)
 	var sidebar := VBoxContainer.new()
+	_sidebar = sidebar
 	sidebar.custom_minimum_size.x = 319
 	sidebar.add_theme_constant_override("separation", 8)
 	body.add_child(sidebar)
@@ -569,6 +639,8 @@ func _build_game() -> void:
 		_standard_seed.clear()
 		_menu_from_game())
 	_button(_result_actions, "Main menu", _menu_from_game)
+	_button(score, "Playtest report", _show_playtest_report).hide()
+	_report_result_button = score.get_child(-1)
 	_result_actions.hide()
 	_details_space = Control.new()
 	_details_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -579,11 +651,11 @@ func _build_game() -> void:
 	confirm_button.add_theme_stylebox_override("normal", _style(Color("#326455"), Color("#75b4a0"), 8))
 	var rack_panel := LexifoldRackDropZone.new()
 	_rack_panel = rack_panel
-	rack_panel.tile_returned.connect(_drop_on_rack)
+	rack_panel.tile_returned.connect(func(cell: Vector3i, id: int) -> void: dispatch(Action.RETURN_TILE, {"cell": cell, "id": id}))
 	rack_panel.tile_reordered.connect(_drop_reorder)
 	play.add_child(rack_panel)
 	var rack_body := _inside(rack_panel, 10)
-	var rack_head := HBoxContainer.new()
+	var rack_head := HFlowContainer.new()
 	rack_body.add_child(rack_head)
 	_rack_title = _text(rack_head, "Rack", 17, INK)
 	_rack_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -604,8 +676,8 @@ func _build_game() -> void:
 	for slot in _rules.number("rack_size") if _rules != null else 0:
 		var face := LexifoldLetterTileButton.new()
 		rack.add_child(face)
-		face.pressed.connect(func() -> void: _rack_clicked(slot))
-		face.tile_returned.connect(_drop_on_rack)
+		face.pressed.connect(func() -> void: dispatch(Action.SELECT_TILE, slot))
+		face.tile_returned.connect(func(cell: Vector3i, id: int) -> void: dispatch(Action.RETURN_TILE, {"cell": cell, "id": id}))
 		face.tile_reordered.connect(_drop_reorder)
 		face.custom_minimum_size = Vector2(54, 57)
 		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -738,6 +810,9 @@ func _request_hint() -> void:
 
 func _tick_solver() -> void:
 	if session == null:
+		return
+	if _suspended:
+		_solver.take(-1)
 		return
 	var state := session.state
 	var active := _game_page.visible and state.solver_rules and state.phase == LexifoldRunState.Phase.PLAYING
@@ -1067,6 +1142,8 @@ func _build_minimap(parent: VBoxContainer) -> void:
 	minimap = LexifoldSpatialView.new()
 	minimap.minimap = true
 	minimap.overview = true
+	minimap.accessibility_name = "Structure camera"
+	minimap.focus_mode = Control.FOCUS_ALL
 	minimap.custom_minimum_size = Vector2(0, 205)
 	minimap.cell_chosen.connect(_minimap_pick)
 	box.add_child(minimap)
@@ -1139,6 +1216,56 @@ func set_tile_values(value: bool, persist := true) -> void:
 	_refresh()
 
 
+func _show_quick_start() -> void:
+	_pause.hide()
+	var dialog := AcceptDialog.new()
+	dialog.title = "How to play"
+	dialog.transient = true
+	dialog.exclusive = true
+	add_child(dialog)
+	var guide := RichTextLabel.new()
+	guide.custom_minimum_size = Vector2(530, 395)
+	guide.text = """Build words across three planes. For a first run, choose Normal and Standard, or use Practice to explore without stage targets.
+
+1. Start through the centre square. Click a board cell and type a word, or drag tiles from your rack. Arrow keys choose a direction and Tab cycles directions. Backspace undoes an edit. Enter or Confirm word plays a valid draft.
+2. Reuse at least one cube in later words. Every new cross-word must also be valid. A cube that connects words on two axes earns a Junction. Connecting all three earns a Nexus.
+3. The construction plane rotates after each word or pass. Click a placed cube to select its slice or use the slice arrows. Drag empty space to orbit, middle-drag to pan and scroll to zoom. The map shows the full structure and the next plane.
+4. Standard gives you six turns to meet each stage target. The board carries forward. Between successful stages, choose a reward. Boons stay active; Blessings spend Insight. Revelation can suggest a legal draft.
+5. Meet the final target to win. A missed stage target ends the run. Esc cancels a draft or opens Pause. Standard saves committed actions automatically."""
+	dialog.add_child(guide)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(570, 460))
+
+
+func _show_playtest_report() -> void:
+	_pause.hide()
+	if _playtest_dialog == null:
+		_playtest_dialog = ConfirmationDialog.new()
+		_playtest_dialog.title = "Inspect playtest report"
+		_playtest_dialog.ok_button_text = "Save local report"
+		_playtest_dialog.transient = true
+		_playtest_dialog.exclusive = true
+		add_child(_playtest_dialog)
+		var box := VBoxContainer.new()
+		_playtest_dialog.add_child(box)
+		_text(box, "Review the data below before saving. Share the file only if you choose.", 14, INK)
+		_playtest_text = TextEdit.new()
+		_playtest_text.editable = false
+		_playtest_text.custom_minimum_size = Vector2(560, 305)
+		_playtest_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		box.add_child(_playtest_text)
+		_playtest_status = _text(box, "", 14, INK)
+		_playtest_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_playtest_dialog.dialog_hide_on_ok = false
+		_playtest_dialog.confirmed.connect(func() -> void:
+			var path := LexifoldPlaytestReport.save_local(_playtest_text.text)
+			_playtest_status.text = "Could not save the report." if path.is_empty() else "Saved to " + path)
+	_playtest_status.text = ""
+	_playtest_text.text = JSON.stringify(LexifoldPlaytestReport.collect(session, _availability), "  ")
+	_playtest_dialog.popup_centered(Vector2i(600, 420))
+
+
 func _build_dialogs() -> void:
 	_pause = PopupPanel.new()
 	_pause.transient = true
@@ -1150,6 +1277,8 @@ func _build_dialogs() -> void:
 	var box := _inside(pause_panel, 18)
 	_text(box, "Paused", 25, INK)
 	_button(box, "Resume", func() -> void: _pause.hide())
+	_button(box, "How to play", _show_quick_start)
+	_button(box, "Export playtest report", _show_playtest_report)
 	_button(box, "Restart same seed…", func() -> void:
 		_ask("Restart session?", "The current board and draft will be cleared.",
 			func() -> void: _pause.hide(); _restart_session()))
@@ -1192,6 +1321,13 @@ func _build_dialogs() -> void:
 	_blank_input.placeholder_text = "Letter"
 	_blank_input.max_length = 1
 	_assign.add_child(_blank_input)
+	_blank_choice = OptionButton.new()
+	_blank_choice.accessibility_name = "Blank letter"
+	for code in range(65, 91):
+		_blank_choice.add_item(String.chr(code))
+	_blank_choice.item_selected.connect(func(index: int) -> void:
+		_blank_input.text = _blank_choice.get_item_text(index))
+	_assign.add_child(_blank_choice)
 	_assign.confirmed.connect(_apply_blank)
 	_blank_input.text_submitted.connect(func(_value: String) -> void:
 		_assign.hide()
@@ -1215,10 +1351,25 @@ func _build_dialogs() -> void:
 
 
 func _layout_for_window() -> void:
-	var compact := get_window().size.x < 1000
+	var window_size := get_window().size
+	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+		var safe := DisplayServer.get_display_safe_area()
+		if safe.has_area():
+			var origin := get_window().position
+			var ratio := _game_page.size / Vector2(window_size)
+			var start := Vector2((safe.position - origin).max(Vector2i.ZERO)) * ratio
+			var end := Vector2((origin + window_size - safe.end).max(Vector2i.ZERO)) * ratio
+			var margin := _game_page as MarginContainer
+			margin.add_theme_constant_override("margin_left", 16 + ceili(start.x))
+			margin.add_theme_constant_override("margin_top", 16 + ceili(start.y))
+			margin.add_theme_constant_override("margin_right", 16 + ceili(end.x))
+			margin.add_theme_constant_override("margin_bottom", 16 + ceili(end.y))
+	var compact := window_size.x < 1000 or (OS.has_feature("mobile") and window_size.y < 800)
 	if compact == _compact_layout:
 		return
 	_compact_layout = compact
+	_sidebar.custom_minimum_size.x = 250 if compact else 319
+	_pointer_line.visible = not compact
 	_map_visible = not compact
 	_minimap_panel.visible = _map_visible
 	_minimap_toggle.text = "Hide map" if _map_visible else "Show map"
@@ -1271,7 +1422,12 @@ func _start_from_menu() -> void:
 	view.show_coordinates(false)
 	var seed_value := _seed_field.text.strip_edges().to_int() if _developer and \
 		_seed_field.text.strip_edges().is_valid_int() else randi()
-	start_practice(seed_value, _mode_picker.selected - 1 if _developer else -1)
+	var fixture := _mode_picker.selected - 1 if _developer else -1
+	if fixture < 0 and _resume_practice_button.visible and not _developer:
+		_ask("Replace Practice run?", "Starting new Practice replaces the saved Practice run.",
+			func() -> void: start_practice(seed_value, -1, true))
+	else:
+		start_practice(seed_value, fixture, not _developer)
 
 
 func _refresh() -> void:
@@ -1318,6 +1474,7 @@ func _refresh() -> void:
 		_hud.text = "Practice   |   %d turns left" % remaining if not ended else "Practice complete"
 	_score_total.text = str(state.total_score)
 	_result_actions.visible = ended
+	_report_result_button.visible = ended
 	_continue_stage_button.visible = state.phase == LexifoldRunState.Phase.STAGE_RESULT
 	_restart_result_button.visible = not _continue_stage_button.visible
 	_restart_result_button.text = "Replay seed" if state.mode == LexifoldRunState.Mode.STANDARD else "Restart"
@@ -1693,7 +1850,16 @@ func _place_id(id: int, cell: Vector3i) -> void:
 		_pending_blank_cell = cell
 		_blank_input.clear()
 		_assign.popup_centered(Vector2i(300, 140))
-		_blank_input.grab_focus()
+		var use_picker := input_device in ["touch", "controller"]
+		_blank_input.visible = not use_picker
+		_blank_choice.visible = use_picker
+		_assign.dialog_text = "Choose a letter." if use_picker else "Enter one letter from A to Z."
+		if use_picker:
+			_blank_choice.select(0)
+			_blank_input.text = "A"
+			_blank_choice.grab_focus()
+		else:
+			_blank_input.grab_focus()
 	else:
 		_notice = ""
 		session.place(id, cell)
@@ -1741,7 +1907,7 @@ func _fit_view() -> void:
 
 
 func _inspect_engine() -> void:
-	if not _developer or not _can_interact():
+	if OS.has_feature("closed_alpha") or not _developer or not _can_interact():
 		return
 	var state := session.state
 	var lines := PackedStringArray()
@@ -2142,14 +2308,219 @@ func _can_interact() -> bool:
 
 
 func _can_camera() -> bool:
-	return session != null and _game_page.visible and not _progress_overlay.visible and not _powers_dialog.visible and \
+	return not _suspended and session != null and _game_page.visible and not _progress_overlay.visible and not _powers_dialog.visible and \
 		not _pause.visible and not _modal.visible and not _assign.visible and not _exchange_dialog.visible and not _inspect.visible
 
 
+func _update_practice_resume() -> void:
+	_resume_practice_button.visible = FileAccess.file_exists(practice_checkpoint_path) or \
+		FileAccess.file_exists(practice_checkpoint_path + ".backup")
+
+
+func _set_reduced_motion(value: bool) -> void:
+	_reduced_motion = value
+	view.reduced_motion = value
+	minimap.reduced_motion = value
+	if value:
+		_finish_scoring()
+	var config := ConfigFile.new()
+	config.load(settings_path)
+	config.set_value("display", "reduced_motion", value)
+	config.save(settings_path)
+
+
+func dispatch(action: Action, data: Variant = null) -> void:
+	if _suspended or session == null:
+		return
+	match action:
+		Action.SELECT_TILE: _rack_clicked(data)
+		Action.SELECT_CELL: _choose_cell(data)
+		Action.PLACE: _drop_on_board(data.tile, data.cell)
+		Action.RETURN_TILE: _drop_on_rack(data.cell, data.id)
+		Action.REORDER: _drop_reorder(data.point, data.id)
+		Action.SHUFFLE: _shuffle()
+		Action.DIRECTION: _change_axis()
+		Action.SLICE: _slice_step(data)
+		Action.MOVE: _move_focus(data)
+		Action.ORBIT:
+			if _can_camera(): view.orbit(data)
+		Action.PAN:
+			if _can_camera(): view.pan_by(data)
+		Action.ZOOM:
+			if _can_camera(): view.zoom_by(data)
+		Action.FIT: _fit_view()
+		Action.UNDO: _undo()
+		Action.CLEAR: _clear()
+		Action.CONFIRM: _confirm()
+		Action.PASS: _request_pass()
+		Action.EXCHANGE: _exchange()
+		Action.POWERS: _show_powers()
+		Action.FINDER: _finder_panel.visible = not _finder_panel.visible
+		Action.REVEAL: _request_hint()
+		Action.ADOPT: _adopt_hint()
+		Action.PAUSE: _open_pause()
+
+
+func _set_suspended(value: bool) -> void:
+	if _suspended == value:
+		return
+	_suspended = value
+	if value:
+		_cancel_touch_drag()
+		_native_fingers.clear()
+		_touch_release_guard = false
+		_hint_pending = false
+		_solver.cancel()
+		_availability_revision = -1
+		if view != null:
+			view.cancel_pointer()
+		if minimap != null:
+			minimap.cancel_pointer()
+		_finish_scoring()
+	elif _game_page != null and _game_page.visible and session != null:
+		_refresh()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_set_suspended(true)
+	elif what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
+		_set_suspended(false)
+
+
+func _touch_source(point: Vector2) -> Dictionary:
+	for button in rack_buttons:
+		if not button.disabled and button.tile_id != 0 and button.get_global_rect().has_point(point):
+			return {"lexifold_tile": button.tile_id}
+	if view.get_global_rect().has_point(point):
+		var cell: Variant = view.cell_at(view.get_global_transform_with_canvas().affine_inverse() * point)
+		if cell is Vector3i:
+			var placement := session.provisional_at(cell)
+			if placement != null:
+				return {"lexifold_tile": placement.tile_id, "source": cell}
+	return {}
+
+
+func _cancel_touch_drag() -> void:
+	if _touch_preview != null:
+		_touch_preview.queue_free()
+		_touch_preview = null
+	if not _touch_tile.is_empty() and view != null:
+		view.cancel_pointer()
+	_touch_tile.clear()
+	_touch_id = -1
+	_touch_rack_slot = -1
+	_touch_blocked = false
+	_rack_drag_id = 0
+	_rack_drag_slot = -1
+
+
+func _touch_drag(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return _touch_id >= 0
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
+		if _touch_id >= 0 or (not event.pressed and _touch_release_guard):
+			_touch_release_guard = false
+			return true
+		if event.pressed:
+			_touch_release_guard = false
+			return not _touch_source(event.position).is_empty()
+		return false
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_native_fingers[event.index] = true
+			if _touch_id >= 0:
+				_touch_blocked = true
+				if _touch_preview != null:
+					_touch_preview.hide()
+				view.cancel_pointer()
+				return true
+			if _native_fingers.size() > 1:
+				return false
+			_touch_tile = _touch_source(event.position)
+			if _touch_tile.is_empty():
+				return false
+			_touch_id = event.index
+			_touch_start = event.position
+			return true
+		_native_fingers.erase(event.index)
+		if event.index != _touch_id:
+			return _touch_id >= 0
+		var data := _touch_tile.duplicate()
+		var was_drag := _touch_preview != null
+		var slot := _touch_rack_slot
+		var allowed: bool = _can_edit() and not _touch_blocked and not event.canceled
+		var point: Vector2 = event.position
+		if allowed and was_drag:
+			if _rack_panel.get_global_rect().has_point(point):
+				if data.has("source"):
+					dispatch(Action.RETURN_TILE, {"cell": data.source, "id": data.lexifold_tile})
+				elif slot >= 0:
+					dispatch(Action.REORDER, {"point": point, "id": data.lexifold_tile})
+			else:
+				var target := view.get_global_transform_with_canvas().affine_inverse() * (point - Vector2(0, 52))
+				if Rect2(Vector2.ZERO, view.size).has_point(target) and view._can_drop_data(target, data):
+					view._drop_data(target, data)
+		elif allowed:
+			if data.has("source"):
+				dispatch(Action.SELECT_CELL, data.source)
+			else:
+				dispatch(Action.SELECT_TILE, session.rack_order.find(data.lexifold_tile))
+		_cancel_touch_drag()
+		_touch_release_guard = true
+		_update_rack(_can_edit())
+		return true
+	if event is InputEventScreenDrag and event.index == _touch_id:
+		if _touch_blocked:
+			return true
+		if _touch_preview == null and event.position.distance_to(_touch_start) >= 12.0:
+			var tile := session.state.rack.tile_by_id(_touch_tile.lexifold_tile)
+			var face := tile.letter
+			if _touch_tile.has("source") and tile.is_blank:
+				face = session.provisional_at(_touch_tile.source).blank_letter
+			_touch_preview = LexifoldLetterTileButton.drag_label(face, tile.printed_value, view.show_values)
+			_touch_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_touch_preview.z_index = 20
+			add_child(_touch_preview)
+		if _touch_preview != null:
+			var offset: Vector2 = event.position - Vector2(0, 52)
+			_touch_preview.position = offset - Vector2(24, 24)
+			var target := view.get_global_transform_with_canvas().affine_inverse() * offset
+			if Rect2(Vector2.ZERO, view.size).has_point(target) and not _rack_panel.get_global_rect().has_point(event.position):
+				view._can_drop_data(target, _touch_tile)
+			else:
+				view.cancel_pointer()
+			_touch_rack_slot = _rack_slot_at(event.position)
+			_rack_drag_id = _touch_tile.lexifold_tile if not _touch_tile.has("source") else 0
+			_rack_drag_slot = _touch_rack_slot if _rack_drag_id != 0 else -1
+			_update_rack(_can_edit())
+		return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
+	if _suspended:
+		return
+	if event is InputEventKey and event.pressed:
+		if input_device == "controller":
+			_focus_zone = 0
+		input_device = "keyboard"
+	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if input_device == "controller":
+			_focus_zone = 0
+		input_device = "mouse"
+	elif event is InputEventJoypadButton and event.pressed:
+		input_device = "controller"
+	elif event is InputEventScreenTouch and event.pressed:
+		if input_device == "controller":
+			_focus_zone = 0
+		input_device = "touch"
 	if _game_page == null or not _game_page.visible:
 		return
 	if _progress_overlay.visible or _powers_dialog.visible or _assign.visible or _modal.visible or _exchange_dialog.visible or _inspect.visible:
+		return
+	if not _pause.visible and (_can_edit() or _touch_id >= 0) and _touch_drag(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed:
 		if event.keycode == KEY_ESCAPE and not event.echo:
@@ -2207,7 +2578,7 @@ func _input(event: InputEvent) -> void:
 func _key(event: InputEventKey) -> bool:
 	var key := event.keycode
 	if key >= KEY_1 and key < KEY_1 + rack_buttons.size():
-		_rack_clicked(key - KEY_1)
+		dispatch(Action.SELECT_TILE, key - KEY_1)
 		return true
 	if key >= KEY_A and key <= KEY_Z and not event.ctrl_pressed:
 		if not event.alt_pressed and not event.meta_pressed and _can_edit() and session.cursor_selected:
@@ -2216,19 +2587,19 @@ func _key(event: InputEventKey) -> bool:
 			return true
 		return false
 	match key:
-		KEY_TAB: _change_axis()
-		KEY_BRACKETLEFT: _slice_step(-1)
-		KEY_BRACKETRIGHT: _slice_step(1)
+		KEY_TAB: dispatch(Action.DIRECTION)
+		KEY_BRACKETLEFT: dispatch(Action.SLICE, -1)
+		KEY_BRACKETRIGHT: dispatch(Action.SLICE, 1)
 		KEY_SPACE: _toggle_overview()
 		KEY_V: _toggle_angle()
-		KEY_BACKSPACE: _undo()
-		KEY_C: _clear()
-		KEY_ENTER, KEY_KP_ENTER: _confirm()
-		KEY_R: _fit_view()
-		KEY_P: _request_pass()
-		KEY_S: _shuffle()
-		KEY_X: _exchange()
-		KEY_F: _choose_cell(session.cursor)
+		KEY_BACKSPACE: dispatch(Action.UNDO)
+		KEY_C: dispatch(Action.CLEAR)
+		KEY_ENTER, KEY_KP_ENTER: dispatch(Action.CONFIRM)
+		KEY_R: dispatch(Action.FIT)
+		KEY_P: dispatch(Action.PASS)
+		KEY_S: dispatch(Action.SHUFFLE)
+		KEY_X: dispatch(Action.EXCHANGE)
+		KEY_F: dispatch(Action.SELECT_CELL, session.cursor)
 		KEY_DELETE:
 			if _can_edit():
 				session.focus_cell(session.cursor)
@@ -2247,36 +2618,58 @@ func _key(event: InputEventKey) -> bool:
 					_notice = "Keep the draft on one line, or clear it to turn."
 					_refresh()
 			else:
-				_move_focus(delta)
+				dispatch(Action.MOVE, delta)
 		_: return false
 	return true
 
 
 func _pad(button: int) -> bool:
+	if button == JOY_BUTTON_BACK:
+		if _focus_zone == 2:
+			_focus_zone = 0
+			view.grab_focus()
+		else:
+			_focus_zone = 2
+			_visibility_buttons[_visibility_mode].grab_focus()
+		return true
+	if _focus_zone == 2:
+		if button == JOY_BUTTON_B:
+			_focus_zone = 0
+			view.grab_focus()
+			return true
+		return false
 	match button:
 		JOY_BUTTON_A:
 			if _focus_zone == 1:
-				_rack_clicked(_pad_slot)
-			elif _focus_zone == 2:
-				_confirm()
+				dispatch(Action.SELECT_TILE, _pad_slot)
+				_focus_zone = 0
+				view.grab_focus()
 			else:
-				_choose_cell(session.cursor)
+				dispatch(Action.SELECT_CELL, session.cursor)
 		JOY_BUTTON_B:
-			if view.overview:
-				_toggle_overview()
-			elif _can_edit():
-				session.focus_cell(session.cursor)
+			if session.selected_id != 0:
 				session.select_tile(0)
-		JOY_BUTTON_X: _undo()
-		JOY_BUTTON_Y: _change_axis()
-		JOY_BUTTON_LEFT_SHOULDER: _slice_step(-1)
-		JOY_BUTTON_RIGHT_SHOULDER: _slice_step(1)
-		JOY_BUTTON_BACK: _toggle_overview()
+			elif session.provisional_at(session.cursor) != null:
+				dispatch(Action.RETURN_TILE, {"cell": session.cursor,
+					"id": session.provisional_at(session.cursor).tile_id})
+			else:
+				dispatch(Action.CLEAR)
+		JOY_BUTTON_X: dispatch(Action.UNDO)
+		JOY_BUTTON_Y: dispatch(Action.CONFIRM)
+		JOY_BUTTON_LEFT_SHOULDER: dispatch(Action.SLICE, -1)
+		JOY_BUTTON_RIGHT_SHOULDER: dispatch(Action.SLICE, 1)
 		JOY_BUTTON_LEFT_STICK: _cycle_focus()
-		JOY_BUTTON_DPAD_LEFT: _move_focus(Vector2i.LEFT)
-		JOY_BUTTON_DPAD_RIGHT: _move_focus(Vector2i.RIGHT)
-		JOY_BUTTON_DPAD_UP: _move_focus(Vector2i.UP)
-		JOY_BUTTON_DPAD_DOWN: _move_focus(Vector2i.DOWN)
+		JOY_BUTTON_DPAD_LEFT: dispatch(Action.MOVE, Vector2i.LEFT)
+		JOY_BUTTON_DPAD_RIGHT: dispatch(Action.MOVE, Vector2i.RIGHT)
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			if _focus_zone == 1 and not session.rack_order.is_empty():
+				var target := clampi(_pad_slot + (1 if button == JOY_BUTTON_DPAD_UP else -1),
+					0, session.rack_order.size() - 1)
+				if target != _pad_slot:
+					session.move_rack_tile(session.rack_order[_pad_slot], target)
+					_pad_slot = target
+			else:
+				dispatch(Action.MOVE, Vector2i.UP if button == JOY_BUTTON_DPAD_UP else Vector2i.DOWN)
 		_: return false
 	return true
 
@@ -2284,7 +2677,8 @@ func _pad(button: int) -> bool:
 func _process(delta: float) -> void:
 	_tick_solver()
 	if session != null and _game_page.visible:
-		_track_rack_drag()
+		if _touch_id < 0:
+			_track_rack_drag()
 		_finder_time += delta
 		view.update_finder_pulse(_finder_time)
 		minimap.reduced_motion = _reduced_motion
@@ -2297,34 +2691,47 @@ func _process(delta: float) -> void:
 	if pads.is_empty():
 		return
 	var id: int = pads[0]
+	var active_camera := minimap if minimap.has_focus() and _map_visible else view
 	var stick := Vector2(Input.get_joy_axis(id, JOY_AXIS_RIGHT_X),
 		Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y))
 	if stick.length() > 0.24:
-		if view.overview:
-			view.orbit(stick * delta * 155.0)
+		input_device = "controller"
+		if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_STICK):
+			active_camera.pan_by(stick * delta * 270.0)
 		else:
-			view.pan_by(stick * delta * 270.0)
+			active_camera.orbit(stick * delta * 155.0)
 	var zoom := Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) - Input.get_joy_axis(id, JOY_AXIS_TRIGGER_RIGHT)
 	if absf(zoom) > 0.18:
-		view.zoom_by(exp(zoom * delta))
+		active_camera.zoom_by(exp(zoom * delta))
+	var left := Vector2(Input.get_joy_axis(id, JOY_AXIS_LEFT_X), Input.get_joy_axis(id, JOY_AXIS_LEFT_Y))
+	var direction := Vector2i.ZERO
+	if left.length() > 0.48:
+		direction = Vector2i(int(signf(left.x)), 0) if absf(left.x) > absf(left.y) else Vector2i(0, int(signf(left.y)))
+	_pad_repeat -= delta
+	if direction != _pad_direction or _pad_repeat <= 0.0:
+		if direction != Vector2i.ZERO and _focus_zone != 2:
+			input_device = "controller"
+			dispatch(Action.MOVE, direction)
+		_pad_repeat = 0.32 if direction != _pad_direction else 0.11
+		_pad_direction = direction
 
 
 func _cycle_focus() -> void:
-	_focus_zone = (_focus_zone + 1) % 3
-	match _focus_zone:
-		0: view.grab_focus()
-		1:
-			if not rack_buttons[_pad_slot].disabled:
-				rack_buttons[_pad_slot].grab_focus()
-		2:
-			if not confirm_button.disabled:
-				confirm_button.grab_focus()
+	_focus_zone = 1 if _focus_zone == 0 and not session.rack_order.is_empty() else 0
+	if _focus_zone == 1:
+		_pad_slot = clampi(_pad_slot, 0, session.rack_order.size() - 1)
+		if not rack_buttons[_pad_slot].disabled:
+			rack_buttons[_pad_slot].grab_focus()
+	else:
+		view.grab_focus()
 
 
 func _move_focus(direction: Vector2i) -> void:
 	if not _can_interact():
 		return
 	if _focus_zone == 1:
+		if session.rack_order.is_empty():
+			return
 		_pad_slot = clampi(_pad_slot + direction.x, 0, session.rack_order.size() - 1)
 		if not rack_buttons[_pad_slot].disabled:
 			rack_buttons[_pad_slot].grab_focus()

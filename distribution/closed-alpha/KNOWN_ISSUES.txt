@@ -1,0 +1,15 @@
+LEXIFOLD 0.1.0-alpha.1 — early closed alpha
+
+- Searches on dense boards may reach their work limit. An incomplete search
+  does not establish that no placement is possible.
+- Extended is experimental. Its length, stage curve and reward balance are
+  still being evaluated.
+- Quick Start is a brief reference. Guided onboarding is deferred.
+- This package targets Windows x64. Compatibility on unrelated machines,
+  older Windows releases, Steam Deck, Android and iOS is unverified.
+- Keyboard and mouse are the supported playtest controls. Full controller,
+  touch, small-screen and lower-spec performance checks are deferred.
+- Reports contain local troubleshooting summaries. Full replay export and
+  saved-game attachment are deferred.
+- The package is unsigned. If Windows or security software blocks it, contact
+  the sender for verification. Do not change security settings.

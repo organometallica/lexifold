@@ -346,10 +346,7 @@ func _gui_input(event: InputEvent) -> void:
 					break
 		elif _touches.size() == 1 and (_dragging or event.position.distance_to(_pointer_start) > 10):
 			_dragging = true
-			if overview:
-				orbit(event.relative)
-			else:
-				pan_by(event.relative)
+			orbit(event.relative)
 		accept_event()
 	elif event is InputEventMagnifyGesture:
 		zoom_by(1.0 / event.factor)
@@ -924,3 +921,18 @@ func _clear_nodes(parent: Node3D) -> void:
 	for node in parent.get_children():
 		parent.remove_child(node)
 		node.queue_free()
+
+
+func cancel_pointer() -> void:
+	_touches.clear()
+	_pressed = false
+	_dragging = false
+	_hover_cell = null
+	_drop_cell = null
+	_drop_allowed = false
+	if _target_caption != null:
+		_target_caption.hide()
+	if _footprint != null:
+		_footprint.mesh = null
+	if session != null:
+		_draw_grid()

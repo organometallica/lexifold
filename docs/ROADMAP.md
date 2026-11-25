@@ -95,3 +95,12 @@ M3.4 adds optional Extended stages, an expanded Standard catalog, and a [paired 
 
 - **M5.1 Build and install** after M4. Require verified package boots and M4 mobile QA before release on each mobile platform. Verify reproducible versioned exports, clean install/upgrade, offline run completion and bundled notices.
 - **M5.2 Feedback and distribution** after M5.1. Verify consent-based local diagnostics export and survey. Publish release notes and distribute only when no P0/P1 blockers remain.
+
+
+### M4.0 Closed alpha distribution
+
+Package the validated Windows prototype with Quick Start, opt-in local reports, notices and feedback materials. This is a private distribution checkpoint. Later polish and device verification retain their existing acceptance gates.
+
+### M4.1–M4.4 cross-platform development
+
+Shared interaction routing, lifecycle cancellation, Practice checkpoints, controller focus, native touch tile movement, compact layout, and platform presets are implemented and under verification. Full controller-only and touchscreen-only runs and physical-device release checks remain open. See [the device matrix](CROSS_PLATFORM.md).

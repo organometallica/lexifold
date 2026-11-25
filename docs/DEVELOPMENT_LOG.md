@@ -339,3 +339,23 @@ The existing headless suites passed before editing. Final checks ran on Godot 4.
 | Packaged executable with --quit-after 120 | Boot exit 0. |
 
 Reviewed actual game captures of the dense board, Stage 6 reward/upgrade modal, and Extended victory. Desktop verification was scripted. The victory and defeat screenshots use a synthetic board and prepared stage totals. Production-target victories were verified in headless simulations. Sustained profiling on lower-spec hardware, human Extended length and difficulty evaluation, mobile device checks, and complete controller adaptation remain open. No Git commit was made. M4 awaits explicit authorization.
+
+
+## 2026-11-24 | M4.0 closed alpha distribution
+
+Created an unsigned Windows x64 release ZIP for private sharing with a dedicated export feature, player guidance, feedback questionnaire, known limitations, build identity and redistributed engine and dictionary notices. Added inspect-before-save local playtest reports to the main menu, Pause, and run results. The report uses an allowlist and never writes or transmits data until the player explicitly saves locally. Full replay or snapshot attachment is deferred.
+
+- Built on Godot 4.7.2 with the pinned standard template using python tools/build_closed_alpha.py. Exported source identity and kept a separate local source archive. A rebuild using --source succeeded and produced a different binary hash.
+- Ran godot_console --headless --path . --script res://tests/<suite>.gd --quit-after 2500 for run, spatial_revision, interaction, standard_run, roguelike, solver, expansion and playtest_report. Results were 93, 86, 138, 234, 116, 151, 83 and 11 passed with zero failures.
+- Ran the expansion, solver and playtest_report suites in the Windows renderer at 1280x720. Results were 83, 151 and 11 passed with zero failures.
+- Verified package contents, ZIP CRCs, and startup/exit of the extracted release outside the project under a fresh profile, with Godot absent from PATH. Automatic permission-review timeouts prevented the interactive packaged walkthrough. Full gameplay flows were verified in source suites. Other machines, mobile, controller and touch verification remain open.
+
+See [closed alpha release record](CLOSED_ALPHA.md) for exact archive path, size, hashes and rebuild command. No source commit, push or external distribution was made during this task.
+
+### Milestone 4 cross-platform development
+
+- M4.1 added UI actions, independent Practice checkpoints, persisted reduced motion, and suspend/resume gesture and solver cancellation.
+- M4.2 added controller construction/rack/HUD focus, rack reordering, proportional camera controls, and an accessible blank picker. The previous L3 rack-focus and X undo bindings are retained.
+- M4.3 added native rack and draft touch dragging, shared offset targets, second-finger cancellation, and compact landscape layout behavior.
+- M4.4 added Linux, Android and iOS presets. Windows export succeeded; the other export attempts reported missing dependencies. Desktop fixture captures and limitations are recorded in [Cross-platform development](CROSS_PLATFORM.md).
+- Before the changes, all 912 existing checks passed. The added platform interaction suite passed 16 headless checks and 20 graphical checks including four captures. Commands and export blockers are listed in the cross-platform guide.

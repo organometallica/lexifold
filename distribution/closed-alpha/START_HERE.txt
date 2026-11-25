@@ -1,0 +1,26 @@
+LEXIFOLD 0.1.0-alpha.1 — Windows x64 closed alpha
+
+Extract the entire ZIP into a folder you can write to, then open Lexifold.exe.
+The game runs offline. It needs no account, installer, Godot, or administrator
+privileges. Keep these materials with the extracted game.
+
+Choose Normal and Standard for the five-stage run. Practice lets you learn
+without score targets. Start through the centre and reuse at least one placed
+letter on later turns. Every new crossword must be valid. Meet each stage's
+target in six turns and meet the final target to win.
+
+Click a cell and type, or drag letter tiles from the rack. Arrow keys change
+direction; Tab cycles directions. Backspace undoes an edit. Enter or Confirm
+word plays a valid draft. Esc cancels a draft or opens Pause.
+The plane rotates after a placement or pass. Click a cube or use the slice
+arrows to change slices. Drag empty space to orbit; middle-drag to pan; scroll
+to zoom. The minimap shows the whole structure and upcoming plane.
+
+Use How to play from the main menu or Pause for more. Standard saves committed
+actions automatically. Use Resume Standard run from the main menu. Starting a
+new run can replace the saved run after confirmation.
+
+From Pause or the run summary, choose Playtest report, inspect the contents,
+then Save local report. The dialog shows the saved path. Share it only if you
+want to. Send feedback directly to the person who supplied the build. Include
+the version, seed, what you did, what you expected and what happened.

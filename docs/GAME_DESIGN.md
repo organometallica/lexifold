@@ -593,3 +593,5 @@ New Standard runs show owned Boons as inspectable HUD chips and include core des
 ### Authorized M3.4 expansion
 
 The default Standard run retains five six-turn stages and the established targets. Classic preserves the M3.3 Boon pool and reward distribution. Extended is an optional experimental eight-stage format. Reward rarity and the expanded Boon catalog apply only to Standard and Extended. See the [format specification](M3_4_EXTENDED.md) for the exact targets, recovery and acquisition rules. The playtest's “Regular” difficulty corresponds to the implemented label Normal.
+
+Milestone 4 desktop simulations and physical release verification are tracked separately in [Cross-platform development](CROSS_PLATFORM.md). Normal Practice can resume its last committed checkpoint independently of Standard. Developer fixtures do not create a Practice checkpoint.

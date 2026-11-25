@@ -95,3 +95,10 @@ The simulator uses the same engine, deterministic node budgets and a separate ag
 ### M3.4 format and reward isolation
 
 Classic retains M3.3 content hashes. Expanded formats compose an additional manifest with the existing rules. Extended appends stage definitions and zero strengths to the five-stage profile. The manager selects checkpoint content by matching stage, draw and effect hashes. The stage counter continues to derive from the sum of configured allowances. Expanded snapshots add only owned upgrade levels and the first-successful-Blessing stage flag. The existing Insight capacity field stores Deep Reserves. Score resolution reads levels through the authoritative state and emits flat phase receipts. Acquisition validates sealed eligibility and revision, then updates the next stage in the same checkpoint transaction.
+
+
+### M4.0 distribution boundary
+
+The closed-alpha export feature omits developer menu controls and board fixture data. Build metadata comes from the staged source checkpoint. The local report service allowlists summary fields and writes to user://playtest_reports only after explicit confirmation. Gameplay checkpoints and RNG are independent of reporting.
+
+The Milestone 4 action routing, mobile interruption handling, Practice checkpoint, and window adaptations are described in [Cross-platform development](CROSS_PLATFORM.md).

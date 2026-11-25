@@ -1,0 +1,13 @@
+/.godot/
+/builds/
+/.local/
+*.tmp
+*.log
+.env
+.env.*
+export_credentials.cfg
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.mobileprovision

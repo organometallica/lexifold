@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://da1q0bc7rjv1y"
+path="res://.godot/imported/vibraphone_negative_quick.wav-da227bfea78317e4f003c4b5db85eede.sample"
+
+[deps]
+
+source_file="res://assets/sfx/Musical Effects/vibraphone_negative_quick.wav"
+dest_files=["res://.godot/imported/vibraphone_negative_quick.wav-da227bfea78317e4f003c4b5db85eede.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

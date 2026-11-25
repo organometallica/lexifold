@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "base_weight": 1024,
+  "minimum_weight": 160,
+  "vowel_band_denominator": 7,
+  "vowel_band_low": 2,
+  "vowel_band_high": 4,
+  "vowel_penalty_factor": 2,
+  "free_matching_copies": 1,
+  "strength": [
+    [900, 675, 450, 225, 0],
+    [450, 338, 225, 113, 0],
+    [0, 0, 0, 0, 0]
+  ]
+}

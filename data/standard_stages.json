@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "stages": [
+    {
+      "id": "foundation",
+      "turns": 6,
+      "target": 40,
+      "reward_pool": "standard"
+    },
+    {
+      "id": "expansion",
+      "turns": 6,
+      "target": 65,
+      "reward_pool": "standard"
+    },
+    {
+      "id": "weave",
+      "turns": 6,
+      "target": 90,
+      "reward_pool": "standard"
+    },
+    {
+      "id": "convergence",
+      "turns": 6,
+      "target": 125,
+      "reward_pool": "standard"
+    },
+    {
+      "id": "nexus",
+      "turns": 6,
+      "target": 165,
+      "reward_pool": "standard"
+    }
+  ]
+}

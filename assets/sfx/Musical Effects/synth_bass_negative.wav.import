@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://d78ji5vpab80"
+path="res://.godot/imported/synth_bass_negative.wav-89f14dd4aca9983b797fbd271a4e5e56.sample"
+
+[deps]
+
+source_file="res://assets/sfx/Musical Effects/synth_bass_negative.wav"
+dest_files=["res://.godot/imported/synth_bass_negative.wav-89f14dd4aca9983b797fbd271a4e5e56.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

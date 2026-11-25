@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "label": "Small · CAT",
+      "words": [
+        [
+          "CAT",
+          0,
+          [
+            -1,
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "label": "Branching · CAT / BAT / MAP",
+      "words": [
+        [
+          "CAT",
+          0,
+          [
+            -1,
+            0,
+            0
+          ]
+        ],
+        [
+          "BAT",
+          2,
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        [
+          "MAP",
+          1,
+          [
+            0,
+            -1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "label": "Dense · word square",
+      "words": [
+        [
+          "BALL",
+          0,
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "AREA",
+          0,
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        [
+          "LEAD",
+          0,
+          [
+            0,
+            2,
+            0
+          ]
+        ],
+        [
+          "LADY",
+          0,
+          [
+            0,
+            3,
+            0
+          ]
+        ],
+        [
+          "BALL",
+          2,
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "AREA",
+          2,
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        [
+          "LEAD",
+          2,
+          [
+            0,
+            2,
+            0
+          ]
+        ],
+        [
+          "LADY",
+          2,
+          [
+            0,
+            3,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "label": "Large · 210 cubes (navigation)",
+      "words": [],
+      "volume": [
+        7,
+        6,
+        5
+      ],
+      "recipe": "CAT"
+    },
+    {
+      "label": "Two axes · CAT / BAT",
+      "words": [
+        [
+          "CAT",
+          0,
+          [
+            -1,
+            0,
+            0
+          ]
+        ],
+        [
+          "BAT",
+          2,
+          [
+            0,
+            0,
+            -1
+          ]
+        ]
+      ]
+    },
+    {
+      "label": "Extended branches · 15 cubes",
+      "words": [
+        [
+          "CATS",
+          0,
+          [
+            -1,
+            0,
+            0
+          ]
+        ],
+        [
+          "BATS",
+          2,
+          [
+            0,
+            0,
+            -1
+          ]
+        ],
+        [
+          "MAP",
+          1,
+          [
+            0,
+            -1,
+            0
+          ]
+        ],
+        [
+          "SEA",
+          1,
+          [
+            2,
+            0,
+            0
+          ]
+        ],
+        [
+          "SIT",
+          0,
+          [
+            0,
+            0,
+            2
+          ]
+        ],
+        [
+          "ARE",
+          0,
+          [
+            2,
+            2,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "label": "SHOE / SOAR · scripted rack",
+      "words": [],
+      "rack": "SHOEOAR"
+    },
+    {
+      "label": "ROSE ? keyboard traversal",
+      "words": [
+        [
+          "S",
+          0,
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      ],
+      "rack": "ROEALN?"
+    },
+    {
+      "label": "Projected alignment",
+      "words": [
+        [
+          "DROOP",
+          0,
+          [
+            -2,
+            0,
+            0
+          ]
+        ],
+        [
+          "Y",
+          0,
+          [
+            3,
+            0,
+            2
+          ]
+        ]
+      ],
+      "rack": "YACERST"
+    },
+    {
+      "label": "High score | QUIZZES",
+      "words": [],
+      "rack": "QUIZZES"
+    }
+  ]
+}

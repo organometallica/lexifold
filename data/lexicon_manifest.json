@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "source": "SCOWL 2020.12.07",
+  "source_url": "https://sourceforge.net/projects/wordlist/files/SCOWL/2020.12.07/scowl-2020.12.07.zip/download",
+  "source_sha256": "dc3435e1cb56f3394aea91b5d2ab5d10d80c98bc7dd88c3fccb7348f6ab913a0",
+  "sha256": "8906cab865fcaa583cc6a5ee70b8a990d36a6fee5221c943fb0d0855d84a8ad3",
+  "word_count": 77058,
+  "license": "licenses/SCOWL.txt",
+  "generator": "tools/generate_lexicon.py"
+}

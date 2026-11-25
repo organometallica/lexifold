@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "start": 6,
+  "capacity": 10,
+  "recovery": 2,
+  "mastery": [
+    100,
+    120,
+    150
+  ],
+  "boons": {
+    "lexicographer": "Build longer words. A primary word of at least six letters earns twice its word value before length and other placement bonuses.",
+    "minimalist": "Play short words. A primary word of exactly three letters earns 8 extra points.",
+    "architect": "Build intersections on new axes. Newly earned Junction and Nexus bonuses are doubled, once for each milestone per cube.",
+    "heavy_metal": "Use high-value letters in multiple words. In every word scored, double the effective value of each cube printed at 5 points or more.",
+    "frontier": "Extend the structure in any direction. Earn 3 points for each new cube outside the old bounding box, up to 12 per move. The opening move earns none.",
+    "compaction": "Build close to existing cubes. Earn 2 points each time a new cube touches an old cube face to face across your word, up to 12 per move. Contacts along your word and between two new cubes do not count. For example, a new cube with one old cube above it and another beside it across the word earns 4 points.",
+    "reserve_rack": "Refresh several letters at once. Gain 1 Insight if your free stage exchange replaces at least four tiles. Renewal does not count.",
+    "enchanter": "Reuse enchanted cubes in more words. Each enchanted cube adds 2 to its effective value in each scored word, before tile multipliers.",
+    "nexus_scholar": "Make a three-axis intersection. Gain 1 Insight on the first move that earns a new Nexus that stage. At capacity, that chance is still used.",
+    "steward": "Use Renewal for less. Its price drops by 1 Insight, with a minimum cost of 1.",
+    "frugal": "Keep at least 4 Insight when clearing a nonfinal stage to recover 1 extra Insight, up to your capacity."
+  },
+  "enchantments": {
+    "gilded": "Double a changed word's value once if it includes Gilded.",
+    "catalyst": "Double newly earned milestones on this cube.",
+    "growth": "+1 permanent value after each scoring turn involving this cube, up to +10.",
+    "volatile": "Multiply this tile's effective value by five on placement.",
+    "resonant": "+3 effective value per occupied face neighbor."
+  },
+  "blessings": {
+    "renewal": [
+      2,
+      "Exchange one to three rack tiles without using the free exchange."
+    ],
+    "transmutation": [
+      3,
+      "Swap a plain nonblank rack tile for an available different bag letter."
+    ],
+    "freedom": [
+      4,
+      "Choose another plane and slice for this turn."
+    ],
+    "amplification": [
+      4,
+      "Double the next confirmed placement this turn. Pass forfeits the effect."
+    ],
+    "revelation": [
+      2,
+      "Reveal a legal placement from your rack without playing it."
+    ]
+  },
+  "params": {
+    "long_length": 6,
+    "long_factor": 2,
+    "short_length": 3,
+    "short_points": 8,
+    "architect_factor": 2,
+    "heavy_min": 5,
+    "heavy_factor": 2,
+    "frontier_points": 3,
+    "frontier_cap": 12,
+    "compaction_points": 2,
+    "compaction_cap": 12,
+    "reserve_min": 4,
+    "reserve_gain": 1,
+    "enchanter_points": 2,
+    "nexus_gain": 1,
+    "steward_discount": 1,
+    "frugal_min": 4,
+    "frugal_gain": 1,
+    "gilded_factor": 2,
+    "catalyst_factor": 2,
+    "growth_cap": 10,
+    "volatile_factor": 5,
+    "resonant_points": 3,
+    "amplification_factor": 2,
+    "renewal_limit": 3
+  }
+}

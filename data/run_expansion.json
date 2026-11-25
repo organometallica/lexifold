@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "extended_stages": [
+    {
+      "id": "horizon",
+      "turns": 6,
+      "target": 175,
+      "reward_pool": "standard"
+    },
+    {
+      "id": "spire",
+      "turns": 6,
+      "target": 185,
+      "reward_pool": "standard"
+    },
+    {
+      "id": "apex",
+      "turns": 6,
+      "target": 195,
+      "reward_pool": "standard"
+    }
+  ],
+  "rarities": {
+    "common": 60,
+    "uncommon": 30,
+    "rare": 10
+  },
+  "existing_rarities": {
+    "architect": "uncommon",
+    "frontier": "uncommon",
+    "nexus_scholar": "rare",
+    "enchanter": "uncommon",
+    "steward": "uncommon",
+    "lexicographer": "uncommon"
+  },
+  "boons": {
+    "high_rise": {
+      "rarity": "uncommon",
+      "levels": [
+        6,
+        9
+      ],
+      "description": "Build upward along Y. Earn {value} points once if at least one new cube is higher than every existing cube. The opener does not count."
+    },
+    "gravity_well": {
+      "rarity": "rare",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Build near a Nexus that already existed. Earn {value} points per new cube within two face steps of any old Nexus, up to three cubes. Overlapping Nexus neighborhoods count a cube once."
+    },
+    "crossroads": {
+      "rarity": "uncommon",
+      "levels": [
+        7,
+        10
+      ],
+      "description": "Make at least two new Junctions in one placement to earn {value} points once. Only newly awarded Junction milestones count, including direct promotions to Nexus."
+    },
+    "vowel_harmony": {
+      "rarity": "common",
+      "levels": [
+        5
+      ],
+      "description": "Use at least three distinct vowels in your primary word to earn {value} points once. Assigned blank letters count."
+    },
+    "palindrome": {
+      "rarity": "rare",
+      "levels": [
+        10
+      ],
+      "description": "Play a primary word of at least five letters that reads the same both ways to earn {value} points once."
+    },
+    "double_take": {
+      "rarity": "uncommon",
+      "levels": [
+        6
+      ],
+      "description": "Play a primary word with two different accepted readings to earn {value} points once. A palindrome is one reading."
+    },
+    "providence": {
+      "rarity": "uncommon",
+      "levels": [
+        1
+      ],
+      "description": "Save {value} Insight on the first successfully activated Blessing each stage. Its cost cannot drop below 1. Failed or cancelled activations leave the discount available."
+    },
+    "deep_reserves": {
+      "rarity": "common",
+      "levels": [
+        2
+      ],
+      "description": "Raise maximum Insight by {value} on acquisition. It adds capacity without filling it."
+    }
+  },
+  "gravity_distance": 2,
+  "gravity_cap_tiles": 3,
+  "crossroads_min": 2,
+  "harmony_vowels": 3,
+  "palindrome_min": 5
+}

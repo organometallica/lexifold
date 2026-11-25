@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://b6ta6gpfv15o"
+path="res://.godot/imported/8_bit_negative_quick.wav-88e80eefbb6758d4d2a8dbe40d1b6e81.sample"
+
+[deps]
+
+source_file="res://assets/sfx/Musical Effects/8_bit_negative_quick.wav"
+dest_files=["res://.godot/imported/8_bit_negative_quick.wav-88e80eefbb6758d4d2a8dbe40d1b6e81.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

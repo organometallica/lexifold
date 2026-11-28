@@ -8,6 +8,7 @@ var letter: String
 var printed_value: int
 var is_blank: bool
 var enchantment_id: StringName = &""
+var hoarder_bonus := 0
 var growth_count: int = 0
 var milestone_mask: int = 0
 
@@ -20,8 +21,11 @@ func _init(id: int, face: String, value: int, blank: bool = false) -> void:
 
 
 func snapshot() -> Dictionary:
-	return {"id": instance_id, "letter": letter, "value": printed_value, "blank": is_blank,
+	var data := {"id": instance_id, "letter": letter, "value": printed_value, "blank": is_blank,
 		"enchantment": enchantment_id, "growth": growth_count, "milestones": milestone_mask}
+	if hoarder_bonus > 0:
+		data.hoarder_bonus = hoarder_bonus
+	return data
 
 
 static func restore(data: Dictionary) -> LexifoldTile:
@@ -39,6 +43,10 @@ static func restore(data: Dictionary) -> LexifoldTile:
 		return null
 	var tile := LexifoldTile.new(data.id, face, data.value, data.blank)
 	tile.enchantment_id = data.enchantment
+	var bonus: Variant = data.get("hoarder_bonus", 0)
+	if not bonus is int or bonus < 0 or bonus > 64 or (data.blank and bonus != 0):
+		return null
+	tile.hoarder_bonus = bonus
 	tile.growth_count = data.growth
 	tile.milestone_mask = data.milestones
 	return tile

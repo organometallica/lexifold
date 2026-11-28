@@ -2,8 +2,13 @@ class_name LexifoldTileBag
 extends RefCounted
 
 # Draw from the end of the queue. Empty recipes represent blanks.
+const CATALYST_PREFIX := "catalyst:"
 var cycle: int = 0
 var remaining_recipes: Array[String] = []
+
+
+static func recipe_letter(recipe: String) -> String:
+	return recipe.trim_prefix(CATALYST_PREFIX)
 
 
 func refill(rules: LexifoldRulesContent, rng: LexifoldStableRng) -> void:
@@ -55,9 +60,13 @@ func draw_standard(rules: LexifoldRulesContent, rng: LexifoldStableRng,
 	var total := 0
 	var order := "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
 	order.append("")
+	for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+		var catalyst := CATALYST_PREFIX + letter
+		if counts.has(catalyst):
+			order.append(catalyst)
 	for recipe in order:
 		if counts.has(recipe):
-			total += counts[recipe] * standard_weight(recipe, letters, strength, policy)
+			total += counts[recipe] * standard_weight(recipe_letter(recipe), letters, strength, policy)
 			mass[recipe] = total
 	var sample := rng.below(total)
 	for recipe in order:

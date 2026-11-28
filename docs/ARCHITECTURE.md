@@ -102,3 +102,7 @@ Classic retains M3.3 content hashes. Expanded formats compose an additional mani
 The closed-alpha export feature omits developer menu controls and board fixture data. Build metadata comes from the staged source checkpoint. The local report service allowlists summary fields and writes to user://playtest_reports only after explicit confirmation. Gameplay checkpoints and RNG are independent of reporting.
 
 The Milestone 4 action routing, mobile interruption handling, Practice checkpoint, and window adaptations are described in [Cross-platform development](CROSS_PLATFORM.md).
+
+M5.6 adds presentation-only urgency resources and display preferences. The Hoarder fixture carries optional checkpoint fields on the existing tile and run objects. See [M5.6 feedback revision](M5_6_FEEDBACK.md).
+
+M5.7 keeps shop transactions in the run controller and checkpoint. Presentation timing uses optional metadata and does not participate in scoring or RNG. See [run statistics](RUN_STATISTICS.md).

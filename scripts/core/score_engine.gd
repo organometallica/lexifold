@@ -25,6 +25,14 @@ static func score_placement(state: LexifoldRunState, result: LexifoldMoveEvaluat
 			return
 		_add(result, {"kind": &"modifier", "label": "Amplification ×%d" % factor,
 			"points": result.total * (factor - 1)})
+	if not state.economy.is_empty() and state.economy.amplifier > 0:
+		var level := int(state.economy.amplifier)
+		@warning_ignore("integer_division")
+		var bonus := (result.total / 10) * level + (result.total % 10) * level / 10
+		if bonus > 9223372036854775807 - result.total:
+			result.reject(LexifoldMoveEvaluation.ErrorCode.SCORE_OVERFLOW)
+			return
+		_add(result, {"kind": &"shop_amplifier", "label": "Score Amplifier", "points": bonus})
 	if result.total < 0 or result.total > 9223372036854775807 - state.total_score or \
 			result.total > 9223372036854775807 - state.stage_score:
 		result.reject(LexifoldMoveEvaluation.ErrorCode.SCORE_OVERFLOW)
@@ -84,7 +92,9 @@ static func _word_bonus(value: int, rules: LexifoldRulesContent) -> int:
 
 static func _tile_value(state: LexifoldRunState, result: LexifoldMoveEvaluation, rules: LexifoldRulesContent,
 		cell: Vector3i, tile: LexifoldTile, word: LexifoldWordRun) -> int:
-	var value := tile.printed_value
+	var value := tile.printed_value + tile.hoarder_bonus
+	if tile.hoarder_bonus > 0:
+		_explain(result, word, "Hoarder +%d" % tile.hoarder_bonus, cell, tile.hoarder_bonus)
 	if not state.roguelike:
 		return value
 	if tile.enchantment_id == &"growth":

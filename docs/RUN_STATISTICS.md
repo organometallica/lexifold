@@ -1,0 +1,7 @@
+# Run statistics and share images
+
+The desktop UI accumulates monotonic active time over playable segments. It excludes pause, settings, suspension, rotation, scoring animation and intermissions. A turn's total is stored at placement or pass. Pass time contributes to active time and is excluded from placement averages. Exchange, editing and camera navigation do not reset the turn clock. Pending playable time checkpoints on pause, suspension and normal close. Abrupt termination can lose time since the last checkpoint. Offline time is excluded.
+
+Statistics use committed physical word events. Longest spelling breaks equal-length ties lexicographically and retains physical cube count independently. Older saves without timing show unavailable or partial data. Detailed historical effect breakdowns are incomplete where old receipts lack sources.
+
+Save Share Image renders a branded 1080×1350 PNG from a captured summary. It includes run results, build, difficulty, stages, timing, selected Boon names and spatial counts. It excludes seed and diagnostics. Files are stored locally in user://share_images. Live board rendering and operating-system/social sharing remain future items.

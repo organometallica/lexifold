@@ -104,3 +104,11 @@ Package the validated Windows prototype with Quick Start, opt-in local reports, 
 ### M4.1–M4.4 cross-platform development
 
 Shared interaction routing, lifecycle cancellation, Practice checkpoints, controller focus, native touch tile movement, compact layout, and platform presets are implemented and under verification. Full controller-only and touchscreen-only runs and physical-device release checks remain open. See [the device matrix](CROSS_PLATFORM.md).
+
+### M5 presentation playtest
+
+Track the shared visual system, title and menu flow, audio, contextual guidance, and Windows playtest export in [Presentation playtest](PRESENTATION.md). Fuller contextual onboarding and physical-device acceptance remain open.
+
+M5.6 tracks feedback-driven Windows presentation, packaged verification, and an isolated Hoarder trial. Transposition remains deferred pending bag recipe provenance. See [M5.6 feedback revision](M5_6_FEEDBACK.md).
+
+M5.7 Windows alpha.4 implements New Run, summary export, companion and the XP Exchange. True Wildcards, full packaged and physical-device playthrough, listening and wider balance evaluation remain open. M6 has not started.

@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.0-alpha.1"
-PACKAGE = f"Lexifold-{VERSION}-Windows-x64"
 INPUTS = {"project.godot", "export_presets.cfg"}
 INPUT_DIRS = {"data", "scenes", "scripts"}
 
@@ -17,14 +16,16 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=False)
 
 
-def checkpoint():
+def checkpoint(feedback=False):
     unique = set(git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0"))
     entries = sorted(path.decode("utf-8") for path in unique if path)
     hashed = hashlib.sha256()
     payload = {}
     for name in entries:
         path = Path(name)
-        if name in INPUTS or path.parts[0] in INPUT_DIRS or name in {
+        if name in INPUTS or path.parts[0] in INPUT_DIRS or (
+            feedback and (name.startswith(("assets/branding/", "assets/music/", "distribution/feedback-playtest/", "distribution/xp-playtest/")))
+        ) or name in {
             "distribution/closed-alpha/START_HERE.txt",
             "distribution/closed-alpha/PLAYTEST_FEEDBACK.txt",
             "distribution/closed-alpha/KNOWN_ISSUES.txt",
@@ -45,21 +46,28 @@ def run(engine, *args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", default="godot_console")
+    parser.add_argument("--feedback", action="store_true", help="build alpha.3 with the feedback playtest preset")
+    parser.add_argument("--xp", action="store_true", help="build alpha.4 XP playtest")
     parser.add_argument("--source", type=Path, help="rebuild from a private SOURCE ZIP checkpoint")
     config = parser.parse_args()
     runtime = subprocess.check_output([config.engine, "--version"], text=True).strip()
     if runtime != "4.7.2.stable.official.ed1daf0bf":
         parser.error(f"expected the verified Godot 4.7.2 executable, got {runtime}")
 
+    version = "0.1.0-alpha.4" if config.xp else ("0.1.0-alpha.3" if config.feedback else VERSION)
     if config.source:
         with zipfile.ZipFile(config.source) as source_zip:
             info = json.loads(source_zip.read("BUILD_INFO.json"))
             payload = {name: source_zip.read(name) for name in source_zip.namelist() if name != "BUILD_INFO.json"}
     else:
-        payload, digest = checkpoint()
-        info = {"version": VERSION, "source": git("rev-parse", "HEAD").decode().strip(),
+        payload, digest = checkpoint(config.feedback or config.xp)
+        info = {"version": version, "source": git("rev-parse", "HEAD").decode().strip(),
                 "source_tree_sha256": digest, "engine": runtime, "platform": "Windows x64"}
-    destination = ROOT / "builds" / "distribution" / VERSION
+    version = info["version"]
+    if version not in (VERSION, "0.1.0-alpha.3", "0.1.0-alpha.4"):
+        parser.error("unsupported checkpoint version")
+    feedback = version != VERSION
+    destination = ROOT / "builds" / "distribution" / version
     if destination.exists():
         parser.error(f"release directory already exists: {destination}")
     destination.mkdir(parents=True)
@@ -78,14 +86,19 @@ def main():
             source_zip.writestr(name, contents)
     run(config.engine, "--headless", "--editor", "--import", "--path", str(staging))
     exe = destination / "Lexifold.exe"
-    run(config.engine, "--headless", "--path", str(staging), "--export-release", "Windows Closed Alpha", str(exe))
+    preset = {"0.1.0-alpha.4": "Windows XP Playtest", "0.1.0-alpha.3": "Windows Feedback Playtest"}.get(version, "Windows Closed Alpha")
+    run(config.engine, "--headless", "--path", str(staging), "--export-release", preset, str(exe))
     license_path = destination / "LICENSES.txt"
-    run(config.engine, "--headless", "--path", str(staging), "--script", "res://tools/alpha_notices.gd", "--", str(license_path))
-    with zipfile.ZipFile(destination / f"{PACKAGE}.zip", "w", zipfile.ZIP_DEFLATED) as package:
+    notices_flags = ["--presentation"] if feedback else []
+    run(config.engine, "--headless", "--path", str(staging), "--script", "res://tools/alpha_notices.gd",
+        "--", str(license_path), *notices_flags)
+    with zipfile.ZipFile(destination / f"Lexifold-{version}-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED) as package:
         package.write(exe, "Lexifold.exe")
         package.write(license_path, "LICENSES.txt")
         for name in ("START_HERE.txt", "PLAYTEST_FEEDBACK.txt", "KNOWN_ISSUES.txt"):
-            package.writestr(name, payload[f"distribution/closed-alpha/{name}"])
+            material = f"distribution/{'xp-playtest' if version == '0.1.0-alpha.4' else 'feedback-playtest'}/{name}"
+            legacy = f"distribution/closed-alpha/{name}"
+            package.writestr(name, payload.get(material, payload[legacy]))
         package.writestr("BUILD_INFO.json", metadata)
 
 

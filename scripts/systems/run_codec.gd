@@ -1,7 +1,8 @@
 class_name LexifoldRunCodec
 extends RefCounted
 
-const SCHEMA := 2
+const Economy := preload("res://scripts/systems/xp_economy.gd")
+const SCHEMA := 3
 const DIGEST_BYTES := 32
 const MAX_BYTES := 4 * 1024 * 1024
 
@@ -28,7 +29,7 @@ static func snapshot(state: LexifoldRunState, rules: LexifoldRulesContent,
 	var rack: Array[Dictionary] = []
 	for tile in state.rack.tiles:
 		rack.append(tile.snapshot())
-	var snapshot_data := {"schema": SCHEMA, "rules": rules.hash, "dictionary": lexicon.hash,
+	var snapshot_data := {"schema": SCHEMA if not state.economy.is_empty() else 2, "rules": rules.hash, "dictionary": lexicon.hash,
 		"difficulty": int(state.difficulty), "cycle": state.bag.cycle,
 		"draw_policy": rules.draw_policy.get("hash", "") if state.difficulty >= 0 else "",
 		"stage_manifest": rules.stage_hash if state.difficulty >= 0 else "",
@@ -51,12 +52,20 @@ static func snapshot(state: LexifoldRunState, rules: LexifoldRulesContent,
 		"board": state.board.snapshot(), "history": state.score_history.duplicate(true)}
 	if not rules.expansion.is_empty():
 		snapshot_data.expansion = {"levels": state.boon_levels.duplicate(), "stage_blessing_used": state.stage_blessing_used}
+	if state.hoarder_tile_id > 0:
+		snapshot_data.hoarder_target = state.hoarder_tile_id
+	if not state.economy.is_empty():
+		snapshot_data.economy = state.economy.duplicate(true)
+	if state.active_turn_ms > 0:
+		snapshot_data.active_turn_ms = state.active_turn_ms
+	if not state.timing.is_empty():
+		snapshot_data.timing = state.timing.duplicate(true)
 	return snapshot_data
 
 
 static func restore(data: Dictionary, rules: LexifoldRulesContent,
 		lexicon: LexifoldLexicon) -> LexifoldRunState:
-	if data.get("schema") not in [1, SCHEMA] or data.get("rules") != rules.hash or \
+	if data.get("schema") not in [1, 2, SCHEMA] or data.get("rules") != rules.hash or \
 			data.get("dictionary") != lexicon.hash:
 		return null
 	for field in ["seed", "revision", "mode", "phase", "stage", "turn", "plane",
@@ -69,8 +78,8 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 	for field in ["bag", "rack", "board", "history"]:
 		if not data.get(field) is Array:
 			return null
-	var difficulty: Variant = data.get("difficulty", -1) if data.schema == SCHEMA else -1
-	var cycle: Variant = data.get("cycle", 0) if data.schema == SCHEMA else 0
+	var difficulty: Variant = data.get("difficulty", -1) if data.schema >= 2 else -1
+	var cycle: Variant = data.get("cycle", 0) if data.schema >= 2 else 0
 	if not difficulty is int or difficulty < -1 or difficulty > 2 or not cycle is int or cycle < 0:
 		return null
 	if not data.get("anchor") is Vector3i or data.mode >= LexifoldRunState.Mode.size() or \
@@ -99,6 +108,10 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 		if not event is Dictionary:
 			return null
 		state.diagnostics.append(event.duplicate(true))
+	var hoarder: Variant = data.get("hoarder_target", 0)
+	if not hoarder is int or hoarder < 0 or hoarder >= data.next_id or (hoarder > 0 and difficulty < 0):
+		return null
+	state.hoarder_tile_id = hoarder
 	state.difficulty = difficulty
 	state.bag.cycle = cycle
 	state.board = LexifoldBoard.restore(data.board)
@@ -119,8 +132,15 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 			return null
 		ids[tile.instance_id] = true
 		state.rack.tiles.append(tile)
+	var economy: Variant = data.get("economy", {})
+	if not economy is Dictionary or (not economy.is_empty() and (difficulty < 0 or not Economy.valid(economy))):
+		return null
+	state.economy = economy.duplicate(true)
 	for recipe in data.bag:
-		if not recipe is String or not rules.values["letters"].has(recipe):
+		if not recipe is String:
+			return null
+		var letter := LexifoldTileBag.recipe_letter(recipe)
+		if not rules.values["letters"].has(letter) or (recipe != letter and (letter.is_empty() or state.economy.is_empty())):
 			return null
 		state.bag.remaining_recipes.append(recipe)
 	for entry in data.history:
@@ -129,6 +149,21 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 			return null
 		state.score_history.append(entry.duplicate(true))
 
+	var active_ms: Variant = data.get("active_turn_ms", 0)
+	if not active_ms is int or active_ms < 0:
+		return null
+	state.active_turn_ms = active_ms
+	var timing: Variant = data.get("timing", [])
+	if not timing is Array:
+		return null
+	var previous_turn := -1
+	for row in timing:
+		if not row is Dictionary or not row.get("turn") is int or row.turn <= previous_turn or row.turn >= data.turn or \
+				not row.get("stage") is int or row.stage < 0 or row.stage > data.stage or \
+				not row.get("ms") is int or row.ms < 0 or not row.get("placement") is bool:
+			return null
+		previous_turn = row.turn
+		state.timing.append(row.duplicate())
 	var powers: Variant = data.get("powers", {})
 	if not powers is Dictionary:
 		return null

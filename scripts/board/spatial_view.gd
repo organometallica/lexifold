@@ -83,7 +83,7 @@ func _ready() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#182b32")
+	environment.background_color = Color("#111b2a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#eaf6ff")
 	environment.ambient_light_energy = 0.76
@@ -535,7 +535,7 @@ func _rebuild_committed() -> void:
 		var tile := session.state.board.tile_at(cell)
 		var axes := session.state.board.axis_count(cell)
 		var muted := not inside and not minimap and visibility_mode == Visibility.GHOST_OTHERS
-		_add_cube(committed, cell, tile.letter, tile.printed_value + tile.growth_count, axes, COLORS[axes], muted, false, tile.enchantment_id)
+		_add_cube(committed, cell, tile.letter, tile.printed_value + tile.hoarder_bonus + tile.growth_count, axes, COLORS[axes], muted, false, tile.enchantment_id)
 	_update_ghost_labels()
 	_update_finder_markers()
 
@@ -548,7 +548,7 @@ func show_hint(draft: LexifoldPlacementDraft) -> void:
 		var tile := session.state.rack.tile_by_id(placement.tile_id)
 		if tile != null:
 			var face := placement.blank_letter if tile.is_blank else tile.letter
-			_add_cube(_hint_layer, placement.cell, face, tile.printed_value + tile.growth_count,
+			_add_cube(_hint_layer, placement.cell, face, tile.printed_value + tile.hoarder_bonus + tile.growth_count,
 				1, Color("#c5a9fa"), false, true, tile.enchantment_id)
 
 
@@ -561,7 +561,7 @@ func _rebuild_overlay() -> void:
 			var face := placement.blank_letter if tile.is_blank else tile.letter
 			var next_mask: int = session.preview.milestone_masks.get(placement.cell, 0)
 			var axes := 3 if next_mask & 2 else (2 if next_mask & 1 else 1)
-			_add_cube(provisional, placement.cell, face, tile.printed_value + tile.growth_count, axes,
+			_add_cube(provisional, placement.cell, face, tile.printed_value + tile.hoarder_bonus + tile.growth_count, axes,
 				Color("#a0dbc8") if valid else Color("#e9c495"), false, true, tile.enchantment_id)
 	_draw_grid()
 
@@ -662,7 +662,7 @@ func _draw_grid() -> void:
 	if not minimap:
 		center = _target.round()
 		center[LexifoldGrid.SLICE_NORMALS[_plane]] = _slice
-	var grid_color := Color("#45656a") if overview else Color("#3b5156")
+	var grid_color := Color("#45656a") if overview else Color("#31485d")
 	var mesh := ImmediateMesh.new()
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -677,12 +677,12 @@ func _draw_grid() -> void:
 			grid_center + up * offset + right * (radius + 0.5), grid_color)
 	if overview or not minimap:
 		_outline(mesh, grid_center, right, up, radius + 0.5,
-			Color("#78bda9"))
+			Color("#51d9e8"))
 	if not minimap:
 		var target: Variant = _hover_cell
 		if target is Vector3i:
 			_outline(mesh, Vector3(target) + normal * 0.50, right, up, 0.39, Color("#ffe7a9"))
-		_outline(mesh, Vector3(session.anchor) + normal * 0.47, right, up, 0.45, Color("#81dbc6"))
+		_outline(mesh, Vector3(session.anchor) + normal * 0.47, right, up, 0.45, Color("#51d9e8"))
 		_outline(mesh, Vector3(session.cursor) + normal * 0.48, right, up, 0.49, Color("#ffffff"))
 		var entry := Vector3(LexifoldGrid.POSITIVE_STEPS[session.entry_axis()]) * session.entry_sign
 		var cursor_tip := Vector3(session.cursor) + normal * 0.50 + entry * 0.44
@@ -715,7 +715,7 @@ func _draw_grid() -> void:
 				if cell[LexifoldGrid.SLICE_NORMALS[_plane]] == _slice:
 					_outline(mesh, Vector3(cell) + normal * 0.49, right, up, 0.42, Color("#ff9f78"))
 	else:
-		_outline(mesh, Vector3(session.anchor) + normal * 0.49, right, up, 0.47, Color("#81dbc6"))
+		_outline(mesh, Vector3(session.anchor) + normal * 0.49, right, up, 0.47, Color("#51d9e8"))
 	if minimap:
 		_draw_next_rotation(mesh)
 	mesh.surface_end()
@@ -786,7 +786,7 @@ func _get_tooltip(position: Vector2) -> String:
 	var classes := ["", "Linear", "Junction", "Nexus"]
 	var description := "%s · %s" % [tile.letter, classes[session.state.board.axis_count(cell)]]
 	if show_values and not minimap:
-		description += " · %d points" % (tile.printed_value + tile.growth_count)
+		description += " · %d points" % (tile.printed_value + tile.hoarder_bonus + tile.growth_count)
 		if tile.growth_count > 0:
 			description += " (%d base + %d Growth)" % [tile.printed_value, tile.growth_count]
 	if not tile.enchantment_id.is_empty():
@@ -936,3 +936,13 @@ func cancel_pointer() -> void:
 		_footprint.mesh = null
 	if session != null:
 		_draw_grid()
+
+
+func settle_tiles(cells: Array[Vector3i]) -> void:
+	if reduced_motion or DisplayServer.get_name() == "headless":
+		return
+	for cube: MeshInstance3D in committed.get_children():
+		if Vector3i(cube.position) in cells:
+			var resting := cube.scale
+			cube.scale *= 0.88
+			cube.create_tween().tween_property(cube, "scale", resting, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

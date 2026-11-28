@@ -1,0 +1,2 @@
+Early Windows playtest. Linux, Android and iOS exports and full physical controller/touch runs remain unverified.
+This build uses synthesized sound effects while supplied recordings await provenance review.

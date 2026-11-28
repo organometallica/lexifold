@@ -2,12 +2,14 @@ class_name LexifoldPracticeScreen
 extends Control
 
 const Codes := LexifoldMoveEvaluation.ErrorCode
-const INK := Color("#e7eee7")
-const DIM := Color("#afc1bf")
-const MINT := Color("#aee5d0")
-const GOLD := Color("#f4c892")
+const PresentationAudio := preload("res://scripts/ui/presentation_audio.gd")
+const PresentationTheme := preload("res://scripts/ui/presentation_theme.gd")
+const INK := Color("#e3edf5")
+const DIM := Color("#b0c0d0")
+const MINT := Color("#51d9e8")
+const GOLD := Color("#ffc36b")
 const PAPER := Color("#f4dec0")
-const BACK := Color("#13232a")
+const BACK := Color("#090e17")
 const SETTINGS_PATH := "user://lexifold_presentation.cfg"
 
 var session: LexifoldPlaySession
@@ -40,6 +42,14 @@ var _stage_meter: Control
 var _stage_confirmed: ProgressBar
 var _stage_projected: ProgressBar
 var _stage_event: Label
+var _urgency_frame: PanelContainer
+var _urgency_style: StyleBoxFlat
+var _urgency_rank := 0
+var _urgency_time := 0.0
+const URGENCY_CONFIG := preload("res://data/stage_urgency.tres")
+const DisplayPreferences := preload("res://scripts/ui/display_preferences.gd")
+var _display_preferences := DisplayPreferences.new()
+var _display_choice: OptionButton
 var _target_crossed := false
 var enable_roguelike := true
 var _boon_strip: HFlowContainer
@@ -69,6 +79,17 @@ var _powers_box: VBoxContainer
 var _progress_overlay: PanelContainer
 var _progress_box: VBoxContainer
 var _progress_revision := -1
+const Economy := preload("res://scripts/systems/xp_economy.gd")
+const Mascot := preload("res://scripts/ui/viewport_mascot.gd")
+var _mascot: Mascot
+var _exchange_page := false
+const RunStatistics := preload("res://scripts/ui/run_statistics.gd")
+var _terminal_seen := false
+var _show_summary_button: Button
+var _turn_started := -1
+var _active_turn_ms := 0
+var _timed_turn := -1
+var _share_pending := false
 var _crown_icon: Control
 var _crown_rank := 0
 var _crown_text := ["Unranked", "♛ Bronze · I", "♛ Silver · II", "♛ Gold · III"]
@@ -169,6 +190,17 @@ const STANDARD_CHECKPOINT := "user://standard_run.dat"
 var standard_checkpoint_path := STANDARD_CHECKPOINT
 var _resume_standard_button: Button
 var _standard_seed: LineEdit
+var _run_options: VBoxContainer
+var _new_run_panel: PanelContainer
+var _main_menu_panel: PanelContainer
+var _menu_new_run_button: Button
+var _settings_dialog: AcceptDialog
+var _credits_dialog: AcceptDialog
+var _audio: PresentationAudio
+var _guidance_status := "pending"
+var _guide: Label
+var _guide_panel: VBoxContainer
+var _title_view: LexifoldSpatialView
 var _difficulty_picker: OptionButton
 var _standard_error: Label
 var _continue_stage_button: Button
@@ -181,8 +213,12 @@ var _fixture: int = -1
 func _ready() -> void:
 	_score_config = JSON.parse_string(FileAccess.get_file_as_string("res://data/score_feedback.json"))
 	theme = _make_theme()
+	_audio = PresentationAudio.new()
+	add_child(_audio)
+	_audio.configure(settings_path)
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
+		_guidance_status = settings.get_value("onboarding", "status", "pending")
 		_show_values = settings.get_value("board", "show_tile_values", true)
 		var saved: Variant = settings.get_value("board", "visibility", LexifoldSpatialView.Visibility.SHOW_ALL)
 		if saved is int and saved >= 0 and saved < LexifoldSpatialView.Visibility.size():
@@ -204,6 +240,7 @@ func _ready() -> void:
 	_build_menu()
 	_build_game()
 	_build_dialogs()
+	_display_preferences.configure(get_window(), settings_path)
 	get_window().size_changed.connect(_layout_for_window)
 	_layout_for_window()
 	_game_page.hide()
@@ -254,13 +291,14 @@ func _resume_practice() -> void:
 
 
 func start_standard(seed_value: int, difficulty: LexifoldRunState.Difficulty,
-		replay_policy := false, format := "") -> void:
+		replay_policy := false, format := "", xp_enabled := false) -> void:
 	if _rules == null or _lexicon == null:
 		return
 	var content: LexifoldRulesContent = _formats.get(format, _rules) if not format.is_empty() else _rules
 	var run := LexifoldRunController.start(seed_value, content, _lexicon,
 		LexifoldRunState.Mode.STANDARD, difficulty, session.state.roguelike if replay_policy else enable_roguelike,
-		session.state.solver_rules if replay_policy else true)
+		session.state.solver_rules if replay_policy else true,
+		not session.state.economy.is_empty() if replay_policy else xp_enabled)
 	if not _initialize_checkpoint(run, standard_checkpoint_path):
 		_show_checkpoint_failure()
 		return
@@ -284,6 +322,13 @@ func _read_standard_checkpoint() -> LexifoldRunController:
 	return null
 
 
+func _has_resumable_standard() -> bool:
+	var run := _read_standard_checkpoint()
+	return run != null and run.read_state().phase in [
+		LexifoldRunState.Phase.PLAYING, LexifoldRunState.Phase.STAGE_RESULT,
+		LexifoldRunState.Phase.REWARD]
+
+
 func _resume_standard() -> void:
 	var run := _read_standard_checkpoint()
 	if run == null:
@@ -300,11 +345,13 @@ func _menu_from_game() -> void:
 	if _progress_overlay.visible:
 		return
 	_game_page.hide()
-	_resume_standard_button.visible = FileAccess.file_exists(standard_checkpoint_path) or \
-		FileAccess.file_exists(standard_checkpoint_path + ".backup")
+	if _title_view != null:
+		_title_view.show()
+	_resume_standard_button.disabled = not _has_resumable_standard()
 	_update_practice_resume()
 	_standard_error.hide()
 	_menu_page.show()
+	_show_new_run(false)
 
 
 func _show_checkpoint_failure() -> void:
@@ -344,6 +391,11 @@ func _begin_session(run: LexifoldRunController) -> void:
 	view.angled = false
 	_previous_board_size = -1
 	_progress_revision = -1
+	_terminal_seen = false
+	_exchange_page = false
+	_turn_started = -1
+	_active_turn_ms = 0
+	_timed_turn = -1
 	_progress_overlay.hide()
 	_finder_snapshot = null
 	_finder_letter = ""
@@ -358,32 +410,72 @@ func _begin_session(run: LexifoldRunController) -> void:
 	view.show_values = _show_values
 	_rules = run.content()
 	session = LexifoldPlaySession.new(run, _rules)
+	if session.state.mode == LexifoldRunState.Mode.STANDARD and session.state.board.size() == 0:
+		session.focus_cell(Vector3i.ZERO)
 	session.updated.connect(_refresh)
 	_menu_page.hide()
+	if _title_view != null:
+		_title_view.hide()
 	_game_page.show()
 	_refresh()
 	view.grab_focus()
 
 
 func _build_menu() -> void:
+	if _rules != null and _lexicon != null and DisplayServer.get_name() != "headless":
+		var title_board := {"words": [["CAT", 0, [-1, 0, 0]], ["BAT", 2, [0, 0, -1]],
+			["MAP", 1, [0, -1, 0]], ["TOP", 1, [1, 0, 0]], ["CUP", 2, [-1, 0, 0]]]}
+		var title_run := LexifoldBoardFixtures.start(title_board, 1, _rules, _lexicon)
+		_title_view = LexifoldSpatialView.new()
+		_title_view.minimap = true
+		_title_view.overview = true
+		_title_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_title_view.modulate = Color(0.63, 0.75, 0.92, 0.8)
+		add_child(_title_view)
+		_title_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_title_view.present(LexifoldPlaySession.new(title_run, _rules))
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu_page = center
+	if _title_view != null:
+		center.anchor_right = 0.48
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = 478
 	center.add_child(panel)
 	var box := _inside(panel, 28)
-	_text(box, "LEXIFOLD", 48, INK)
+	var wordmark := Label.new()
+	wordmark.text = "L E X I F O L D"
+	wordmark.accessibility_name = "Lexifold"
+	wordmark.add_theme_font_size_override("font_size", 48)
+	wordmark.add_theme_color_override("font_color", MINT)
+	var branding := HBoxContainer.new()
+	box.add_child(branding)
+	var icon := TextureRect.new()
+	icon.texture = load("res://assets/branding/lexifold.svg")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(64, 64)
+	branding.add_child(icon)
+	branding.add_child(wordmark)
 	_text(box, "Build words across three planes.", 18, DIM)
 	_text(box, LexifoldPlaytestReport.build_info().version, 14, DIM)
 	var help_row := HBoxContainer.new()
 	box.add_child(help_row)
 	_button(help_row, "How to play", _show_quick_start)
-	_button(help_row, "Playtest report", _show_playtest_report)
+	_button(help_row, "Settings", func() -> void: _settings_dialog.popup_centered())
+	_button(help_row, "Credits", func() -> void: _credits_dialog.popup_centered())
 	_gap(box, 10)
+	_main_menu_panel = panel
+	_menu_new_run_button = _button(box, "New Run", func() -> void: _show_new_run(true))
+	_new_run_panel = PanelContainer.new()
+	_new_run_panel.custom_minimum_size.x = 478
+	center.add_child(_new_run_panel)
+	_run_options = _inside(_new_run_panel, 28)
+	_text(_run_options, "New Run", 32, INK)
+	_new_run_panel.hide()
 	var standard_options := HBoxContainer.new()
-	box.add_child(standard_options)
+	_run_options.add_child(standard_options)
 	_difficulty_picker = OptionButton.new()
 	for difficulty in ["Easy", "Normal", "Hard"]:
 		_difficulty_picker.add_item(difficulty)
@@ -400,35 +492,31 @@ func _build_menu() -> void:
 				"classic": "Classic · %d stages (M3.3 rules)"}[format_id] % _formats[format_id].stages.size()
 			_format_picker.add_item(label)
 			_format_picker.set_item_metadata(_format_picker.item_count - 1, format_id)
-	box.add_child(_format_picker)
-	_difficulty_note = _text(box, "", 14, DIM)
+	_run_options.add_child(_format_picker)
+	_difficulty_note = _text(_run_options, "", 14, DIM)
 	_difficulty_picker.item_selected.connect(_describe_difficulty)
 	_describe_difficulty(_difficulty_picker.selected)
-	_standard_error = _text(box, "", 15, GOLD)
+	_standard_error = _text(_run_options, "", 15, GOLD)
 	_standard_error.hide()
-	var standard := _button(box, "Start Standard run", _start_standard_from_menu)
+	var actions := HBoxContainer.new()
+	_run_options.add_child(actions)
+	_button(actions, "Back", func() -> void: _show_new_run(false))
+	var standard := _button(actions, "Start", _start_standard_from_menu)
 	standard.disabled = _rules == null or _lexicon == null
-	_resume_standard_button = _button(box, "Resume Standard run", _resume_standard)
-	_resume_standard_button.visible = FileAccess.file_exists(standard_checkpoint_path) or \
-		FileAccess.file_exists(standard_checkpoint_path + ".backup")
+	_resume_standard_button = _button(box, "Continue Run", _resume_standard)
+	_resume_standard_button.disabled = not _has_resumable_standard()
 	var start := _button(box, "Start practice", _start_from_menu)
 	_resume_practice_button = _button(box, "Resume Practice", _resume_practice)
 	_update_practice_resume()
-	start.add_theme_stylebox_override("normal", _style(Color("#326455"), Color("#75b4a0"), 8))
+	start.add_theme_stylebox_override("normal", _style(Color("#175361"), Color("#51d9e8"), 8))
 	if _rules == null or _lexicon == null:
 		start.disabled = true
 		_text(box, "The rules or offline dictionary could not be loaded.", 15, GOLD)
-	var motion := CheckBox.new()
-	_motion_setting = motion
-	motion.text = "Reduce camera motion"
-	motion.custom_minimum_size.y = 44
-	box.add_child(motion)
 	var motion_config := ConfigFile.new()
 	motion_config.load(settings_path)
 	_reduced_motion = bool(motion_config.get_value("display", "reduced_motion", false))
-	motion.set_pressed_no_signal(_reduced_motion)
-	motion.toggled.connect(_set_reduced_motion)
-	_menu_values = _value_checkbox(box)
+	if not OS.has_feature("mobile"):
+		_button(box, "Quit", func() -> void: get_tree().quit())
 	if OS.has_feature("closed_alpha"):
 		if not start.disabled:
 			start.grab_focus()
@@ -483,7 +571,13 @@ func _build_game() -> void:
 	stage_display.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	stage_display.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_child(stage_display)
+	_urgency_frame = PanelContainer.new()
+	_urgency_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_urgency_style = _style(Color.TRANSPARENT, Color.TRANSPARENT, 8)
+	_urgency_style.set_border_width_all(2)
+	_urgency_frame.add_theme_stylebox_override("panel", _urgency_style)
+	header.add_child(_urgency_frame)
+	_urgency_frame.add_child(stage_display)
 	_hud = _text(stage_display, "", 17, DIM)
 	_stage_meter = Control.new()
 	_stage_meter.custom_minimum_size = Vector2(175, 13)
@@ -503,7 +597,7 @@ func _build_game() -> void:
 	_stage_event.hide()
 	var score_badge := PanelContainer.new()
 	score_badge.custom_minimum_size.x = 150
-	score_badge.add_theme_stylebox_override("panel", _style(Color("#153a39"), Color("#5b9284"), 9))
+	score_badge.add_theme_stylebox_override("panel", _style(Color("#162b3a"), Color("#427384"), 9))
 	header.add_child(score_badge)
 	var score_stack := _inside(score_badge, 5)
 	var score_caption := _text(score_stack, "RUN SCORE", 12, MINT)
@@ -546,6 +640,9 @@ func _build_game() -> void:
 	view.custom_minimum_size = Vector2(310, 235)
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	play.add_child(view)
+	_mascot = Mascot.new()
+	view.add_child(_mascot)
+	_mascot.configure(settings_path)
 	view.add_child(tools)
 	tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	tools.offset_left = 84
@@ -613,6 +710,13 @@ func _build_game() -> void:
 	_score_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sidebar.add_child(_score_panel)
 	var score := _inside(_score_panel, 15)
+	_guide_panel = VBoxContainer.new()
+	score.add_child(_guide_panel)
+	_guide = _text(_guide_panel, "", 15, INK)
+	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide.custom_minimum_size.x = 180
+	_button(_guide_panel, "Skip guidance", func() -> void: _set_guidance("skipped"))
+	_guide_panel.hide()
 	_preview_title = _text(score, "Placement", 19, INK)
 	_status = _text(score, "", 16, MINT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -641,6 +745,8 @@ func _build_game() -> void:
 	_button(_result_actions, "Main menu", _menu_from_game)
 	_button(score, "Playtest report", _show_playtest_report).hide()
 	_report_result_button = score.get_child(-1)
+	_show_summary_button = _button(_result_actions, "Run Summary", func() -> void: _show_terminal(session.state))
+	_show_summary_button.hide()
 	_result_actions.hide()
 	_details_space = Control.new()
 	_details_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -648,7 +754,7 @@ func _build_game() -> void:
 	_details_space.hide()
 	_hint_details.reparent(score)
 	confirm_button = _button(score, "Confirm", _confirm, "Confirm placement (Enter)")
-	confirm_button.add_theme_stylebox_override("normal", _style(Color("#326455"), Color("#75b4a0"), 8))
+	confirm_button.add_theme_stylebox_override("normal", _style(Color("#175361"), Color("#51d9e8"), 8))
 	var rack_panel := LexifoldRackDropZone.new()
 	_rack_panel = rack_panel
 	rack_panel.tile_returned.connect(func(cell: Vector3i, id: int) -> void: dispatch(Action.RETURN_TILE, {"cell": cell, "id": id}))
@@ -831,6 +937,7 @@ func _tick_solver() -> void:
 				if result.status == LexifoldPlacementSolver.Status.FOUND and _can_interact() and \
 						session.deliver_hint(result.moves[0].draft, result.revision):
 					_hint_visible = true
+					_audio.cue("revelation")
 				elif result.status == LexifoldPlacementSolver.Status.EXHAUSTIVE_NONE:
 					_hint_notice = "No legal placement found. No Insight spent."
 					_hint_notice_revision = state.revision
@@ -930,6 +1037,7 @@ func _adopt_hint() -> void:
 
 
 func _exit_tree() -> void:
+	_checkpoint_clock()
 	_solver.close()
 
 
@@ -945,13 +1053,115 @@ func _build_progress_overlay() -> void:
 	card.custom_minimum_size.x = 475
 	card.add_theme_stylebox_override("panel", _style(Color("#203a42"), MINT, 12))
 	center.add_child(card)
-	_progress_box = _inside(card, 22)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(500, 470)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	card.add_child(scroll)
+	var paper := PanelContainer.new()
+	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(paper)
+	_progress_box = _inside(paper, 22)
 	_progress_overlay.hide()
+
+
+func _show_terminal(state: LexifoldRunState) -> void:
+	for child in _progress_box.get_children():
+		_progress_box.remove_child(child)
+		child.queue_free()
+	_progress_overlay.show()
+	var title := "VICTORY" if state.phase == LexifoldRunState.Phase.WON else ("DEFEAT" if state.phase == LexifoldRunState.Phase.LOST else "RUN ENDED")
+	var stats := RunStatistics.build(state)
+	var descriptor := "%s · %s" % [["Easy", "Normal", "Hard"][state.difficulty], _rules.run_format.capitalize()]
+	var crowns := ", ".join(stats.crowns) if not stats.crowns.is_empty() else "No crowns earned"
+	var details := RunStatistics.detail(stats)
+	_text(_progress_box, title, 40, GOLD if state.phase == LexifoldRunState.Phase.WON else INK)
+	var reason := "All stages cleared." if state.phase == LexifoldRunState.Phase.WON else (
+		"Stage %d ended below its target." % (state.stage_index + 1) if state.phase == LexifoldRunState.Phase.LOST else "You ended this run.")
+	_text(_progress_box, reason, 16, DIM)
+	_text(_progress_box, "%s · %d points" % [descriptor, state.total_score], 22, INK)
+	_text(_progress_box, "%d / %d stages · %s" % [stats.crowns.size(), session.run.stage_count(), crowns], 15, DIM)
+	_text(_progress_box, details, 16, INK)
+	if not state.economy.is_empty():
+		_text(_progress_box, "%d XP earned · %d spent" % [state.economy.earned, state.economy.spent], 15, MINT)
+	_text(_progress_box, "%d Blessings used · %d shop purchases" % [stats.blessings, stats.purchases], 14, DIM)
+	_text(_progress_box, "Fastest %s · Best placement %d" % [RunStatistics.duration(stats.fastest), stats.best], 14, DIM)
+	if not state.boons.is_empty():
+		var owned := PackedStringArray()
+		for id in state.boons:
+			owned.append("%s Lv%d" % [_effect_name(id), state.boon_level(id)])
+		var build_line := _text(_progress_box, ", ".join(owned), 14, DIM)
+		build_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		build_line.custom_minimum_size.x = 410
+	var status := _text(_progress_box, "", 13, DIM)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var summary := _share_lines(state, title, descriptor, stats)
+	_button(_progress_box, "Save Share Image", func() -> void: _save_share_image(summary, status)).grab_focus()
+	_button(_progress_box, "Export Playtest Report", _show_playtest_report)
+	_button(_progress_box, "Inspect Final Board", _progress_overlay.hide)
+	_button(_progress_box, "Replay Seed", func() -> void: _progress_overlay.hide(); _restart_session())
+	_button(_progress_box, "New Run", func() -> void: _progress_overlay.hide(); _menu_from_game(); _show_new_run(true))
+	_button(_progress_box, "Main Menu", func() -> void: _progress_overlay.hide(); _menu_from_game())
+
+
+func _share_lines(state: LexifoldRunState, title: String, descriptor: String, stats: Dictionary) -> Array:
+	var crowns := ", ".join(stats.crowns) if not stats.crowns.is_empty() else "No crowns earned"
+	var owned := PackedStringArray()
+	for id: String in state.boons.slice(0, 6):
+		owned.append("%s Lv%d" % [_effect_name(id), state.boon_level(id)])
+	var build := ", ".join(owned)
+	if state.boons.size() > 6:
+		build += " +%d more" % (state.boons.size() - 6)
+	return [title, descriptor, "%d points" % state.total_score,
+		"%d / %d stages" % [stats.crowns.size(), session.run.stage_count()], crowns,
+		RunStatistics.detail(stats), build, "Build " + LexifoldPlaytestReport.build_info().version]
+
+
+func _save_share_image(lines: Array, status: Label) -> String:
+	if _share_pending or DisplayServer.get_name() == "headless":
+		return ""
+	_share_pending = true
+	var canvas := SubViewport.new()
+	canvas.size = Vector2i(1080, 1350)
+	canvas.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(canvas)
+	var background := ColorRect.new()
+	background.color = BACK
+	background.size = Vector2(1080, 1350)
+	canvas.add_child(background)
+	var frame := PanelContainer.new()
+	frame.position = Vector2(70, 95)
+	frame.size = Vector2(940, 1160)
+	frame.add_theme_stylebox_override("panel", _style(Color("#18232f"), MINT, 24))
+	canvas.add_child(frame)
+	var column := _inside(frame, 48)
+	column.add_theme_constant_override("separation", 36)
+	_text(column, "L E X I F O L D", 54, MINT)
+	for index in lines.size():
+		if String(lines[index]).is_empty():
+			continue
+		var line := _text(column, lines[index], (56 if String(lines[index]).length() > 16 else 82) if index == 2 else (54 if index == 0 else 32), GOLD if index == 0 else INK)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	await RenderingServer.frame_post_draw
+	var image := canvas.get_texture().get_image()
+	var folder := "user://share_images"
+	var path := folder + "/lexifold-%d.png" % Time.get_ticks_usec()
+	var ok := DirAccess.make_dir_recursive_absolute(folder) == OK and image.save_png(path) == OK
+	canvas.queue_free()
+	_share_pending = false
+	if is_instance_valid(status):
+		status.text = "Saved to " + ProjectSettings.globalize_path(path) if ok else "Could not save the share image."
+	return path if ok else ""
 
 
 func _show_progress() -> void:
 	var state := session.state
 	var phase := state.phase
+	if state.mode == LexifoldRunState.Mode.STANDARD and phase in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.ABANDONED]:
+		if not _terminal_seen:
+			_terminal_seen = true
+			_show_terminal(state)
+		return
 	if not state.roguelike or phase not in [LexifoldRunState.Phase.STAGE_RESULT, LexifoldRunState.Phase.REWARD]:
 		_progress_overlay.hide()
 		_progress_revision = -1
@@ -966,9 +1176,14 @@ func _show_progress() -> void:
 	if phase == LexifoldRunState.Phase.STAGE_RESULT:
 		var target := session.run.stage_target()
 		var achieved := state.stage_score >= target
+		if achieved:
+			_audio.cue("stage")
 		var tier := _rules.mastery(state.stage_score, target)
 		_text(_progress_box, "Stage %d · %s" % [state.stage_index + 1, "Stage Complete" if achieved else "Stage Failed"], 28, INK)
 		_text(_progress_box, _crown_text[tier], 26, GOLD)
+		if not state.economy.is_empty():
+			_text(_progress_box, "+%d XP · %d available" % [state.economy.award, state.economy.earned - state.economy.spent], 16, MINT)
+		_text(_progress_box, RunStatistics.detail(RunStatistics.build(state, state.stage_index)), 14, DIM)
 		_text(_progress_box, "%d / %d points · %d%% achieved · %d turns" % [
 			state.stage_score, target, floori(100.0 * state.stage_score / maxi(1, target)), session.run.stage_turn()], 16, INK)
 		if achieved:
@@ -983,10 +1198,23 @@ func _show_progress() -> void:
 			_text(_progress_box, "%d points short of the required score." % (target - state.stage_score), 16, GOLD)
 		_button(_progress_box, "Choose reward" if not state.pending_offers.is_empty() else "Next",
 			func() -> void:
-				if not session.continue_stage() and session.run.checkpoint_error != OK:
+				if session.continue_stage():
+					if session.state.phase == LexifoldRunState.Phase.WON:
+						_audio.cue("victory")
+					elif session.state.phase == LexifoldRunState.Phase.LOST:
+						_audio.cue("defeat")
+				elif session.run.checkpoint_error != OK:
 					_show_checkpoint_failure()).grab_focus()
 	else:
+		if not state.economy.is_empty():
+			_write_intermission_progress(state)
+			if _exchange_page:
+				_show_exchange_inventory(state)
+				return
+			_button(_progress_box, "Open The Exchange", func() -> void: _switch_exchange(true))
 		_text(_progress_box, "Choose one reward", 28, INK)
+		if _guidance_status == "pending":
+			_text(_progress_box, "Boons last for this run. Upgrades strengthen an effect you already own.", 15, DIM)
 		if not state.boons.is_empty():
 			var names := PackedStringArray()
 			for id in state.boons:
@@ -997,6 +1225,8 @@ func _show_progress() -> void:
 			var detail: String = _rules.roguelike.enchantments[offer.id] if offer.kind == "enchantment" else \
 				_rules.boon_description(offer.id, offer.get("level", 1))
 			var heading := "%s · %s" % [_effect_name(offer.id), offer.kind.capitalize()]
+			if offer.has("category"):
+				heading += " · " + String(offer.category).capitalize()
 			if not String(offer.get("rarity", "")).is_empty():
 				heading += " · " + String(offer.rarity).capitalize()
 			if offer.kind == "upgrade":
@@ -1018,7 +1248,9 @@ func _show_progress() -> void:
 				var id := tiles.get_selected_id() if offer.kind == "enchantment" else 0
 				var next_target := int(_rules.stages[state.stage_index + 1].target)
 				_notice = "Stage %d · target %d points" % [state.stage_index + 2, next_target]
-				if not session.choose_reward(index, id, revision) and session.run.checkpoint_error != OK:
+				if session.choose_reward(index, id, revision):
+					_audio.cue("reward")
+				elif session.run.checkpoint_error != OK:
 					_show_checkpoint_failure())
 			if offer.kind == "enchantment":
 				take.disabled = true
@@ -1032,6 +1264,47 @@ func _show_progress() -> void:
 		controls[index].focus_previous = controls[index].get_path_to(controls[posmod(index - 1, controls.size())])
 	if not controls.is_empty():
 		controls[0].grab_focus()
+
+
+func _write_intermission_progress(state: LexifoldRunState) -> void:
+	var total := session.run.stage_count()
+	_text(_progress_box, "After Stage %d / %d · Next: %d" % [state.stage_index + 1, total, state.stage_index + 2], 18, INK)
+	var stats := RunStatistics.build(state)
+	if not stats.crowns.is_empty():
+		_text(_progress_box, ", ".join(stats.crowns), 14, GOLD)
+	_text(_progress_box, "%d XP · %d stages remaining" % [state.economy.earned - state.economy.spent, total - state.stage_index - 1], 16, MINT)
+
+
+func _switch_exchange(value: bool) -> void:
+	_exchange_page = value
+	_progress_revision = -1
+	_show_progress()
+
+
+func _show_exchange_inventory(state: LexifoldRunState) -> void:
+	_text(_progress_box, "The Exchange", 30, INK)
+	if not state.boons.is_empty():
+		_text(_progress_box, "Active Boons: " + ", ".join(state.boons), 14, DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var back := _button(_progress_box, "Back to rewards", func() -> void: _switch_exchange(false))
+	var goods := {
+		"letter_pack": "Letter pack · %s ×5" % state.economy.letter,
+		"blank_pack": "Ordinary blanks · ? ×2",
+		"catalyst_pack": "Catalyst %s ×2 · Doubles new milestones on this cube" % state.economy.catalyst,
+		"slots": "Expanded Selection · %d/3 · +1 offer" % state.economy.slots,
+		"amplifier": "Score Amplifier · %d/2 · +10%% per level" % state.economy.amplifier,
+		"reservoir": "Insight Reservoir · %d/2 · +1 capacity" % state.economy.reservoir,
+		"reroll": "Reroll reward choices",
+	}
+	for id: String in goods:
+		var cost := Economy.price(state.economy, id)
+		var button := _button(_progress_box, "%s · %s" % [goods[id], "Sold out" if cost < 0 else "%d XP" % cost], func() -> void:
+			_ask("Confirm purchase", "%s for %d XP?" % [goods[id], cost], func() -> void:
+				if session.buy_exchange_item(id, state.revision):
+					_audio.cue("reward")
+				elif session.run.checkpoint_error != OK:
+					_show_checkpoint_failure()))
+		button.disabled = cost < 0 or cost > state.economy.earned - state.economy.spent
+	back.grab_focus()
 
 
 func _effect_name(id: String) -> String:
@@ -1232,7 +1505,10 @@ func _show_quick_start() -> void:
 3. The construction plane rotates after each word or pass. Click a placed cube to select its slice or use the slice arrows. Drag empty space to orbit, middle-drag to pan and scroll to zoom. The map shows the full structure and the next plane.
 4. Standard gives you six turns to meet each stage target. The board carries forward. Between successful stages, choose a reward. Boons stay active; Blessings spend Insight. Revelation can suggest a legal draft.
 5. Meet the final target to win. A missed stage target ends the run. Esc cancels a draft or opens Pause. Standard saves committed actions automatically."""
-	dialog.add_child(guide)
+	var help_box := VBoxContainer.new()
+	dialog.add_child(help_box)
+	help_box.add_child(guide)
+	_button(help_box, "Replay first-run guidance", func() -> void: _set_guidance("pending"); dialog.hide(); dialog.queue_free())
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.close_requested.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(570, 460))
@@ -1267,6 +1543,83 @@ func _show_playtest_report() -> void:
 
 
 func _build_dialogs() -> void:
+	_settings_dialog = AcceptDialog.new()
+	_settings_dialog.title = "Settings"
+	add_child(_settings_dialog)
+	var settings_box := VBoxContainer.new()
+	_settings_dialog.add_child(settings_box)
+	_text(settings_box, "Audio", 19, INK)
+	for bus in ["Master", "Music", "Sound Effects"]:
+		var row := HBoxContainer.new()
+		settings_box.add_child(row)
+		var name_label := _text(row, bus, 15, INK)
+		name_label.custom_minimum_size.x = 100
+		var level := HSlider.new()
+		level.accessibility_name = bus + " volume"
+		level.min_value = 0.0
+		level.max_value = 1.0
+		level.step = 0.05
+		level.custom_minimum_size = Vector2(190, 30)
+		level.value = _audio.level(bus)
+		level.value_changed.connect(func(value: float) -> void: _audio.set_level(bus, value))
+		row.add_child(level)
+		if bus != "Master":
+			var mute := CheckBox.new()
+			mute.text = "Mute"
+			mute.accessibility_name = "Mute " + bus
+			mute.toggled.connect(func(value: bool) -> void: _audio.set_muted(bus, value))
+			row.add_child(mute)
+			_settings_dialog.about_to_popup.connect(func() -> void: mute.set_pressed_no_signal(_audio.muted(bus)))
+		_settings_dialog.about_to_popup.connect(func() -> void: level.set_value_no_signal(_audio.level(bus)))
+	if _display_preferences.supported():
+		_text(settings_box, "Display", 19, INK)
+		_display_choice = OptionButton.new()
+		_display_choice.accessibility_name = "Display mode"
+		_display_choice.add_item("Windowed")
+		_display_choice.add_item("Borderless fullscreen")
+		_display_choice.item_selected.connect(func(index: int) -> void: _set_fullscreen(index == 1))
+		settings_box.add_child(_display_choice)
+		_settings_dialog.about_to_popup.connect(func() -> void: _display_choice.select(int(_display_preferences.fullscreen())))
+	_text(settings_box, "Accessibility", 19, INK)
+	var reduced := CheckBox.new()
+	_motion_setting = reduced
+	reduced.text = "Reduce motion"
+	reduced.button_pressed = _reduced_motion
+	settings_box.add_child(reduced)
+	reduced.toggled.connect(_set_reduced_motion)
+	_settings_dialog.about_to_popup.connect(func() -> void: reduced.set_pressed_no_signal(_reduced_motion))
+	_text(settings_box, "Companion", 19, INK)
+	var mascot_toggle := CheckBox.new()
+	mascot_toggle.text = "Show construction companion"
+	mascot_toggle.button_pressed = _mascot.visible
+	mascot_toggle.toggled.connect(func(value: bool) -> void: _mascot.visible = value; _mascot.persist())
+	settings_box.add_child(mascot_toggle)
+	var commentary := CheckBox.new()
+	commentary.text = "Companion comments"
+	commentary.button_pressed = _mascot.commentary
+	commentary.toggled.connect(func(value: bool) -> void: _mascot.commentary = value; _mascot.persist())
+	settings_box.add_child(commentary)
+	_button(settings_box, "Move companion to opposite side", func() -> void:
+		_mascot.normalized.x = 0.08 if _mascot.normalized.x > 0.5 else 0.91
+		_mascot.reposition()
+		_mascot.persist())
+	_button(settings_box, "Reset companion position", _mascot.reset_position)
+	_text(settings_box, "Board", 19, INK)
+	_menu_values = _value_checkbox(settings_box)
+	_settings_dialog.about_to_popup.connect(func() -> void: _menu_values.set_pressed_no_signal(_show_values))
+	_button(settings_box, "Export Playtest Report", func() -> void: _settings_dialog.hide(); _show_playtest_report())
+	_button(settings_box, "Restore defaults", func() -> void:
+		_audio.restore_defaults()
+		_set_fullscreen(false)
+		_settings_dialog.hide()
+		_settings_dialog.popup_centered()
+		reduced.button_pressed = false
+		set_tile_values(true)
+		set_visibility(LexifoldSpatialView.Visibility.SHOW_ALL))
+	_credits_dialog = AcceptDialog.new()
+	_credits_dialog.title = "Credits"
+	_credits_dialog.dialog_text = "Godot Engine · SCOWL English dictionary\nMusic: Lost Spaceship’s Signal by DavidKBD (CC BY 4.0).\nSee the notices supplied with the playtest package."
+	add_child(_credits_dialog)
 	_pause = PopupPanel.new()
 	_pause.transient = true
 	_pause.exclusive = true
@@ -1277,6 +1630,8 @@ func _build_dialogs() -> void:
 	var box := _inside(pause_panel, 18)
 	_text(box, "Paused", 25, INK)
 	_button(box, "Resume", func() -> void: _pause.hide())
+	_button(box, "Settings", func() -> void: _pause.hide(); _settings_dialog.popup_centered())
+	_button(box, "How to Play", _show_quick_start)
 	_button(box, "How to play", _show_quick_start)
 	_button(box, "Export playtest report", _show_playtest_report)
 	_button(box, "Restart same seed…", func() -> void:
@@ -1352,6 +1707,8 @@ func _build_dialogs() -> void:
 
 func _layout_for_window() -> void:
 	var window_size := get_window().size
+	if _title_view != null:
+		_menu_page.anchor_right = 0.48 if float(window_size.x) / maxf(1.0, window_size.y) >= 1.45 else 1.0
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
 		var safe := DisplayServer.get_display_safe_area()
 		if safe.has_area():
@@ -1387,7 +1744,19 @@ func _set_details_visible(value: bool) -> void:
 	_details_button.text = "Hide details" if value else "Show details"
 
 
+func _show_new_run(value: bool) -> void:
+	_new_run_panel.visible = value
+	_main_menu_panel.visible = not value
+	_standard_error.hide()
+	if value:
+		_difficulty_picker.grab_focus()
+	else:
+		_menu_new_run_button.grab_focus()
+
+
 func _start_standard_from_menu() -> void:
+	if _game_page.visible or _modal.visible:
+		return
 	var input_seed := _standard_seed.text.strip_edges()
 	if not input_seed.is_empty() and (not input_seed.is_valid_int() or
 			str(input_seed.to_int()) != input_seed):
@@ -1409,9 +1778,9 @@ func _start_standard_from_menu() -> void:
 	if existing != null and existing.read_state().phase in [
 			LexifoldRunState.Phase.PLAYING, LexifoldRunState.Phase.STAGE_RESULT, LexifoldRunState.Phase.REWARD]:
 		_ask("Replace Standard run?", "Starting a new run replaces your saved Standard run.",
-			func() -> void: start_standard(seed_value, difficulty, false, chosen_format))
+			func() -> void: start_standard(seed_value, difficulty, false, chosen_format, true))
 	else:
-		start_standard(seed_value, difficulty, false, chosen_format)
+		start_standard(seed_value, difficulty, false, chosen_format, true)
 
 
 func _start_from_menu() -> void:
@@ -1430,11 +1799,46 @@ func _start_from_menu() -> void:
 		start_practice(seed_value, fixture, not _developer)
 
 
+func _set_guidance(value: String) -> void:
+	var config := ConfigFile.new()
+	config.load(settings_path)
+	config.set_value("onboarding", "status", value)
+	config.save(settings_path)
+	_guidance_status = value
+	_update_guidance()
+
+
+func _update_guidance() -> void:
+	if _guide_panel == null:
+		return
+	var shown := session != null and session.state.mode == LexifoldRunState.Mode.STANDARD and _guidance_status == "pending"
+	_guide_panel.visible = shown and session.state.phase == LexifoldRunState.Phase.PLAYING
+	if not shown:
+		return
+	var state := session.state
+	if state.stage_index > 0 or (state.turn.index >= 4 and state.phase == LexifoldRunState.Phase.PLAYING):
+		_set_guidance("complete")
+		return
+	if state.board.size() == 0:
+		if session.preview.valid():
+			_guide.text = "Check the projected score, then confirm to lock in your word."
+		else:
+			var instructions := "Select a tile with A, move the cursor, then press A to place." if input_device == "controller" else (
+				"Tap a tile and a cell, or drag a tile to the grid." if input_device == "touch" else "Click a cell and type, or drag tiles from the rack.")
+			_guide.text = "Build through the centre square. " + instructions
+	elif state.score_history.size() <= 1:
+		_guide.text = "The construction plane changed. Reuse an existing letter as an anchor. The map shows the next plane."
+	else:
+		_guide.text = "Check the stage target and remaining turns. Any new crosswords must also be valid."
+
+
 func _refresh() -> void:
+	_update_guidance()
 	if _scoring or session == null or not _game_page.visible:
 		return
 	var animate := _animate_from >= 0 and _animate_from != session.plane()
 	if animate:
+		_audio.cue("rotation")
 		_rotation_caption = "%s → %s" % [_plane(_animate_from), _plane(session.plane())]
 	if _previous_board_size <= 0 and session.state.board.size() > 0:
 		view.angled = true
@@ -1468,12 +1872,15 @@ func _refresh() -> void:
 	_stage_meter.visible = state.mode == LexifoldRunState.Mode.STANDARD
 	_crown_icon.visible = state.roguelike
 	_stage_event.visible = false
+	_set_urgency(0)
 	if state.mode == LexifoldRunState.Mode.STANDARD:
 		_update_stage_meter(ended, has_draft)
 	else:
+		_mascot.react(0, 0, false, 0)
 		_hud.text = "Practice   |   %d turns left" % remaining if not ended else "Practice complete"
 	_score_total.text = str(state.total_score)
 	_result_actions.visible = ended
+	_show_summary_button.visible = state.mode == LexifoldRunState.Mode.STANDARD and state.phase in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.ABANDONED]
 	_report_result_button.visible = ended
 	_continue_stage_button.visible = state.phase == LexifoldRunState.Phase.STAGE_RESULT
 	_restart_result_button.visible = not _continue_stage_button.visible
@@ -1537,9 +1944,10 @@ func _draw_crown() -> void:
 func _update_stage_meter(ended: bool, has_draft: bool) -> void:
 	var score := session.state.stage_score
 	var target := session.run.stage_target()
-	_hud.text = "Stage %d/%d   |   %d turns left\nStage score %d / %d" % [
-		session.state.stage_index + 1, session.run.stage_count(),
-		maxi(0, session.run.stage_allowance() - session.run.stage_turn()), score, target]
+	var remaining := maxi(0, session.run.stage_allowance() - session.run.stage_turn())
+	var turn_label := "1 turn left" if remaining == 1 else "%d turns left" % remaining
+	_hud.text = "Stage %d/%d   |   %s\nStage score %d / %d" % [
+		session.state.stage_index + 1, session.run.stage_count(), turn_label, score, target]
 	var can_project := not ended and has_draft and session.word_error.is_empty() and session.preview.valid()
 	var projected := score + session.preview.total if can_project else score
 	for bar in [_stage_projected, _stage_confirmed]:
@@ -1573,6 +1981,45 @@ func _update_stage_meter(ended: bool, has_draft: bool) -> void:
 	else:
 		_stage_event.text = "%d points needed" % (target - score)
 
+	var rank := 0
+	if not ended and session.state.phase == LexifoldRunState.Phase.PLAYING and score < target and remaining > 0:
+		rank = 2 if remaining <= URGENCY_CONFIG.critical_turns else (1 if remaining <= URGENCY_CONFIG.warning_turns else 0)
+	if rank > 0:
+		_stage_event.text = ("%s · %d points needed" % ["! Final Turn" if rank == 2 else "! Stage at Risk", target - score])
+		if can_project and projected >= target:
+			_stage_event.text += " · Draft reaches target"
+	_set_urgency(rank)
+	var mood := 4 if session.state.phase == LexifoldRunState.Phase.WON else (5 if session.state.phase == LexifoldRunState.Phase.LOST else 0)
+	_mascot.react(rank, maxi(0, target - score), target > 0 and score >= target, mood)
+
+
+func _set_urgency(rank: int) -> void:
+	_urgency_rank = rank
+	_hud.add_theme_font_size_override("font_size", 19 if rank == 2 else 17)
+	_stage_event.add_theme_font_size_override("font_size", 16 if rank > 0 else 13)
+	_urgency_style.border_color = Color("#ff9f83") if rank else Color.TRANSPARENT
+	_hud.scale = Vector2.ONE
+
+
+func _animate_urgency(delta: float) -> void:
+	if _urgency_rank == 0 or _reduced_motion or _suspended:
+		_hud.scale = Vector2.ONE
+		if _urgency_rank > 0:
+			_urgency_style.border_color.a = 1.0
+		return
+	_urgency_time += delta
+	var wave := 0.5 + 0.5 * sin(TAU * _urgency_time / URGENCY_CONFIG.pulse_period)
+	_urgency_style.border_color.a = lerpf(0.52, 1.0, wave)
+	_hud.pivot_offset = Vector2(0, _hud.size.y * 0.5)
+	var amount: float = URGENCY_CONFIG.critical_scale if _urgency_rank == 2 else URGENCY_CONFIG.warning_scale
+	_hud.scale = Vector2.ONE * (1.0 + amount * wave)
+
+
+func _set_fullscreen(value: bool) -> void:
+	_display_preferences.set_fullscreen(value)
+	if _display_choice != null:
+		_display_choice.select(int(_display_preferences.fullscreen()))
+
 
 func _update_rack(editable: bool) -> void:
 	var shown_order := session.rack_insertion(_rack_drag_id, _rack_drag_slot)
@@ -1589,7 +2036,9 @@ func _update_rack(editable: bool) -> void:
 		var selected := session.selected_id == id
 		button.tile_id = id
 		button.face = "?" if tile.is_blank else tile.letter
-		button.points = tile.printed_value + tile.growth_count
+		if tile.instance_id == session.state.hoarder_tile_id:
+			button.face += "◇"
+		button.points = tile.printed_value + tile.hoarder_bonus + tile.growth_count
 		button.show_value = _show_values
 		button.selected = selected
 		button.reserved = held
@@ -1819,7 +2268,8 @@ func _drop_reorder(point: Vector2, id: int) -> void:
 		var destination := _rack_slot_at(point)
 		_rack_drag_id = 0
 		_rack_drag_slot = -1
-		session.move_rack_tile(id, destination)
+		if session.move_rack_tile(id, destination):
+			_audio.cue("reorder")
 		_update_rack(true)
 
 
@@ -1841,6 +2291,7 @@ func _drop_on_rack(cell: Vector3i, id: int) -> void:
 		var placement := session.provisional_at(cell)
 		if placement != null and placement.tile_id == id:
 			session.remove_at(cell)
+			_audio.cue("remove")
 
 
 func _place_id(id: int, cell: Vector3i) -> void:
@@ -1862,7 +2313,8 @@ func _place_id(id: int, cell: Vector3i) -> void:
 			_blank_input.grab_focus()
 	else:
 		_notice = ""
-		session.place(id, cell)
+		if session.place(id, cell):
+			_audio.cue("place")
 
 
 func _apply_blank() -> void:
@@ -1953,6 +2405,7 @@ func _clear() -> void:
 func _shuffle() -> void:
 	if _can_interact() and session.state.phase == LexifoldRunState.Phase.PLAYING:
 		session.shuffle_rack()
+		_audio.cue("shuffle")
 
 
 func _reorder(direction: int) -> void:
@@ -2065,29 +2518,45 @@ func _draw_score_accent() -> void:
 func _confirm() -> void:
 	if not _can_edit():
 		return
+	var placed_cells: Array[Vector3i] = []
+	for placement in session.draft.placements:
+		placed_cells.append(placement.cell)
 	var score_before := session.state.total_score
 	var stage_before := session.state.stage_score
 	_animate_from = session.plane()
 	_scoring = true
+	session.run.elapsed_turn_ms = _active_turn_ms if DisplayServer.get_name() != "headless" else -1
 	var result := session.confirm()
 	if result == null or not result.valid():
 		_animate_from = -1
 		_finish_scoring()
 		if session.run.checkpoint_error != OK:
 			_show_checkpoint_failure()
+		_audio.cue("invalid")
 		return
 	_notice = "%s scored +%d" % [result.primary.spelling, result.total]
 	_flash_boons(result)
+	var cue := "confirm"
+	for event in result.score_events:
+		if event.kind == &"nexus":
+			cue = "nexus"
+			break
+		if event.kind == &"junction":
+			cue = "junction"
+	_audio.cue(cue if cue != "confirm" or score_tier(result.total) < 2 else "high_score")
 	var target := session.run.stage_target()
 	var mastery_tier := result.mastery
 	_target_crossed = mastery_tier > _rules.mastery(stage_before, target) if session.state.roguelike else (
 		target > 0 and stage_before < target and session.state.stage_score >= target)
 	if _target_crossed:
+		if cue == "confirm":
+			_audio.cue("mastery")
 		_update_stage_meter(false, false)
 		_stage_event.text = ["", "★ BRONZE · TARGET ACHIEVED", "✦ SILVER MASTERY", "✦✦ GOLD MASTERY"][mastery_tier] if session.state.roguelike else "★ TARGET ACHIEVED"
 	if _reduced_motion:
 		_finish_scoring()
 		return
+	view.settle_tiles(placed_cells)
 	view.busy = true
 	confirm_button.disabled = true
 	_plane_heading.text = "Rotating  %s %s %s" % [_plane(_animate_from), String.chr(8594), _plane(session.plane())]
@@ -2108,7 +2577,7 @@ func _confirm() -> void:
 	_status.text = "Awarded +%d" % result.total
 	_preview.clear()
 	_preview.add_text("\n".join(contributions))
-	_score_flight.text = "+%d" % result.total
+	_score_flight.text = "%s +%d" % ["✦" if cue == "nexus" else ("◇" if cue == "junction" else ""), result.total]
 	_score_flight.reset_size()
 	_score_flight.position = _status.get_global_rect().position
 	_score_flight.modulate.a = 1.0
@@ -2275,6 +2744,7 @@ func _request_pass() -> void:
 		func() -> void:
 			_animate_from = session.plane()
 			_notice = "Turn passed."
+			session.run.elapsed_turn_ms = _active_turn_ms if DisplayServer.get_name() != "headless" else -1
 			if not session.pass_turn():
 				_animate_from = -1
 				if session.run.checkpoint_error != OK:
@@ -2286,6 +2756,7 @@ func _open_pause() -> void:
 	_abandon_button.visible = session != null and session.state.mode == LexifoldRunState.Mode.STANDARD and \
 		session.state.phase in [LexifoldRunState.Phase.PLAYING, LexifoldRunState.Phase.STAGE_RESULT]
 	if _game_page.visible and not _modal.visible and not _assign.visible:
+		_checkpoint_clock()
 		_pause.popup_centered(Vector2i(305, 235))
 
 
@@ -2319,6 +2790,7 @@ func _update_practice_resume() -> void:
 
 func _set_reduced_motion(value: bool) -> void:
 	_reduced_motion = value
+	_motion_setting.set_pressed_no_signal(value)
 	view.reduced_motion = value
 	minimap.reduced_motion = value
 	if value:
@@ -2333,7 +2805,10 @@ func dispatch(action: Action, data: Variant = null) -> void:
 	if _suspended or session == null:
 		return
 	match action:
-		Action.SELECT_TILE: _rack_clicked(data)
+		Action.SELECT_TILE:
+			if _can_edit():
+				_audio.cue("select")
+			_rack_clicked(data)
 		Action.SELECT_CELL: _choose_cell(data)
 		Action.PLACE: _drop_on_board(data.tile, data.cell)
 		Action.RETURN_TILE: _drop_on_rack(data.cell, data.id)
@@ -2362,6 +2837,10 @@ func dispatch(action: Action, data: Variant = null) -> void:
 
 
 func _set_suspended(value: bool) -> void:
+	if value:
+		_checkpoint_clock()
+	if _audio != null:
+		_audio.suspend(value)
 	if _suspended == value:
 		return
 	_suspended = value
@@ -2389,6 +2868,8 @@ func _notification(what: int) -> void:
 
 
 func _touch_source(point: Vector2) -> Dictionary:
+	if _mascot.is_visible_in_tree() and _mascot.get_global_rect().has_point(point):
+		return {}
 	for button in rack_buttons:
 		if not button.disabled and button.tile_id != 0 and button.get_global_rect().has_point(point):
 			return {"lexifold_tile": button.tile_id}
@@ -2499,6 +2980,10 @@ func _touch_drag(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and _display_preferences.supported():
+		_set_fullscreen(not _display_preferences.fullscreen())
+		get_viewport().set_input_as_handled()
+		return
 	if _suspended:
 		return
 	if event is InputEventKey and event.pressed:
@@ -2515,7 +3000,7 @@ func _input(event: InputEvent) -> void:
 		if input_device == "controller":
 			_focus_zone = 0
 		input_device = "touch"
-	if _game_page == null or not _game_page.visible:
+	if _game_page == null or not _game_page.visible or _settings_dialog.visible or _credits_dialog.visible:
 		return
 	if _progress_overlay.visible or _powers_dialog.visible or _assign.visible or _modal.visible or _exchange_dialog.visible or _inspect.visible:
 		return
@@ -2674,7 +3159,32 @@ func _pad(button: int) -> bool:
 	return true
 
 
+func _checkpoint_clock() -> void:
+	if session != null and _timed_turn == session.state.turn.index:
+		session.run.checkpoint_playable_elapsed(_active_turn_ms)
+	_turn_started = -1
+
+
+func _update_run_clock() -> void:
+	if session == null or DisplayServer.get_name() == "headless":
+		return
+	if _timed_turn != session.state.turn.index:
+		_timed_turn = session.state.turn.index
+		_active_turn_ms = session.state.active_turn_ms
+		_turn_started = -1
+	var now := Time.get_ticks_msec()
+	if _can_interact() and session.state.phase == LexifoldRunState.Phase.PLAYING and not _settings_dialog.visible and not _credits_dialog.visible:
+		if _turn_started >= 0:
+			_active_turn_ms += now - _turn_started
+		_turn_started = now
+	else:
+		_turn_started = -1
+
+
 func _process(delta: float) -> void:
+	_update_run_clock()
+	if _title_view != null and _title_view.visible and not _reduced_motion and not _suspended:
+		_title_view.orbit(Vector2(5.0 * delta, 0))
 	_tick_solver()
 	if session != null and _game_page.visible:
 		if _touch_id < 0:
@@ -2685,6 +3195,7 @@ func _process(delta: float) -> void:
 		minimap.update_finder_pulse(_finder_time)
 	if _status != null and _game_page.visible:
 		_update_score_effect(delta)
+		_animate_urgency(delta)
 	if _game_page == null or not _can_interact():
 		return
 	var pads := Input.get_connected_joypads()
@@ -2801,29 +3312,8 @@ func _button(parent: Container, value: String, callback: Callable, tip := "") ->
 
 
 func _style(fill: Color, stroke: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = stroke
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 11
-	style.content_margin_right = 11
-	style.content_margin_top = 5
-	style.content_margin_bottom = 5
-	return style
+	return PresentationTheme.style(fill, stroke, radius)
 
 
 func _make_theme() -> Theme:
-	var colors := Theme.new()
-	colors.default_font_size = 16
-	colors.set_stylebox("panel", "PanelContainer", _style(Color("#20353c"), Color("#3a5457"), 9))
-	colors.set_stylebox("normal", "Button", _style(Color("#2a4249"), Color("#4b6266"), 7))
-	colors.set_stylebox("hover", "Button", _style(Color("#3a5860"), MINT, 7))
-	colors.set_stylebox("pressed", "Button", _style(Color("#365d54"), MINT, 7))
-	colors.set_stylebox("disabled", "Button", _style(Color("#23363c"), Color("#3b5055"), 7))
-	var focus := _style(Color.TRANSPARENT, Color("#f9edce"), 7)
-	focus.set_border_width_all(2)
-	colors.set_stylebox("focus", "Button", focus)
-	colors.set_color("font_color", "Button", INK)
-	colors.set_color("font_disabled_color", "Button", Color("#829896"))
-	return colors
+	return PresentationTheme.create()

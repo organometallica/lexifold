@@ -1,0 +1,7 @@
+LEXIFOLD 0.1.0-alpha.4
+Extract the ZIP and start Lexifold.exe.
+Choose New Run, select your options, then Start. The opening cell is ready for keyboard entry.
+Score above the stage target to earn XP. Between stages, browse The Exchange or choose your stage reward without buying anything.
+The Exchange adds purchased tiles to the bag. The companion warns you when the stage is at risk. Change companion and other presentation settings in Settings.
+Run Summary can save a local PNG without the seed or export an optional playtest report.
+Continue Run resumes committed progress. Earlier saves continue under their existing reward rules.

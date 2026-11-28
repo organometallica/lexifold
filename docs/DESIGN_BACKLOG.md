@@ -37,3 +37,15 @@ Compare late-stage failure rates under broader node budgets and better dense-boa
 ## Extended build experiments
 
 Evaluate whether level-two offers arrive often enough, whether simpler lexical goals compete with milestone and expansion builds, and whether unfilled capacity is valuable at later stages. Try candidate-order and work-budget changes before attributing late failures entirely to targets. Closure and virtual connectivity both need precise definitions that identify newly formed patterns without rescoring old ones. Keep Parallax, projected Echo and Phase Link in the later experimental track.
+
+## iPhone Duo compatibility
+
+**Status:** Open. Track under M4 physical iOS verification before claiming iPhone Duo support. Requires a signed iOS build and a physical iPhone Duo.
+
+- Verify startup and touchscreen placement on both the 5.4-inch outer display and the 7.6-inch inner display. Check landscape safe areas, tile legibility, and access to the rack and Confirm controls. [Apple technical specifications](https://www.apple.com/iphone-duo/specs/)
+- Fold and unfold during a draft and after confirming a move. Verify that layout and touch targeting update without accidental placement or loss of committed progress.
+- Verify backgrounding, save and resume, and late-run responsiveness on both displays. Record the iOS version, build, and results in the [device verification matrix](CROSS_PLATFORM.md).
+
+The [tile-economy design](TILE_ECONOMY_DESIGN.md) tracks the mascot, bag population, fused fragments, variable capacity and persistent wildcard proposals.
+
+Future share integrations include operating-system sharing, X and Instagram. Require explicit player action and keep seeds and diagnostics out of default images.

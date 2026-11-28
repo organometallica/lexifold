@@ -180,3 +180,7 @@ The tested shipping catalog includes Renewal, Transmutation, Freedom and Amplifi
 ## M3.4 format and catalog overlay
 
 The [M3.4 specification](M3_4_EXTENDED.md) defines Standard, Classic and Extended. Its expanded rarity and upgrade rules supersede the earlier level-one policy only in Standard and Extended. The [catalog audit](internal/BOON_CATALOG.md) gives exact effects, levels and test fixtures. The five established stage targets and Frontier's value are unchanged. Perspective mechanics and crown-based mechanical rewards remain experimental backlog entries.
+
+[Experimental tile economy](TILE_ECONOMY_DESIGN.md) records the Hoarder trial and deferred Transposition recipe model.
+
+See [XP economy](XP_ECONOMY.md) and [The Exchange](SHOP_CATALOG.md) for alpha.4 progression and provisional prices.

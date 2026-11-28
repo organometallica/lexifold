@@ -126,3 +126,9 @@ The format selector defaults to **Standard · 5 stages** with the expanded catal
 The [closed alpha release record](docs/CLOSED_ALPHA.md) identifies the portable Windows archive and private source checkpoint. The closed-alpha preset hides developer controls and bundles player guidance and third-party notices.
 
 See [Cross-platform development](docs/CROSS_PLATFORM.md) for controller mappings, touch gestures, Practice resume, export commands, and current device verification.
+
+See [Presentation playtest](docs/PRESENTATION.md) for build and capture instructions, [audio credits](docs/AUDIO_ASSETS.md), and [guided first-run behavior](docs/ONBOARDING.md).
+
+See the [alpha.3 feedback revision](docs/M5_6_FEEDBACK.md) for display controls and local build instructions.
+
+Build alpha.4 with python tools/build_closed_alpha.py --xp. See the [XP economy](docs/XP_ECONOMY.md) and [shop catalog](docs/SHOP_CATALOG.md).

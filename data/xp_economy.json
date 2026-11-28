@@ -1,0 +1,11 @@
+{
+  "rarity": [[100,60,30,10],[120,50,35,15],[150,35,40,25],[200,20,45,35]],
+  "letter_pack": [10,5],
+  "catalyst_pack": [25,2],
+  "blank_pack": [20,2],
+  "slots": [25,40,60],
+  "amplifier": [50,75],
+  "reservoir": [20,20],
+  "reroll": [12,6],
+  "rack_boons": ["reserve_rack","steward"]
+}

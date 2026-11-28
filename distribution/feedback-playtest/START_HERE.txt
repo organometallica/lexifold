@@ -1,0 +1,9 @@
+LEXIFOLD 0.1.0-alpha.3
+Extract the whole ZIP, then open Lexifold.exe.
+Start a Normal Standard run from New Run, or learn the board in Practice.
+Click a cell and type, or drag letters from the rack. Enter confirms a valid word.
+When the stage is at risk, the HUD shows how many points you still need.
+Use F11 to change display mode, or choose Windowed or Borderless fullscreen in Settings.
+Music and Sound Effects have independent volume and mute controls.
+Continue Run resumes committed progress. Use Settings or Pause to export a local report.
+Include the build version, seed and reproduction steps with bug reports.

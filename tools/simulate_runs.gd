@@ -8,6 +8,8 @@ const DIFFICULTIES := ["easy", "normal", "hard"]
 
 var _rules: LexifoldRulesContent
 var _lexicon: LexifoldLexicon
+var _xp_enabled := false
+var _shop_priority: Array[String] = []
 var _prefer_upgrades := false
 var _starting_boons: Array[String] = []
 
@@ -19,6 +21,9 @@ func _initialize() -> void:
 	for token in OS.get_cmdline_user_args():
 		var key := token.get_slice("=", 0).trim_prefix("--")
 		options[key] = token.get_slice("=", 1) if "=" in token else true
+	_xp_enabled = options.has("xp")
+	if options.has("shop"):
+		_shop_priority.assign(String(options.shop).split(",", false))
 	var format: String = options.get("format", "classic")
 	_rules = _rules.formatted(format)
 	if _rules == null:
@@ -95,7 +100,7 @@ func _initialize() -> void:
 				quit(1)
 				return
 			_starting_boons.append(id)
-	print(JSON.stringify({"kind": "settings", "format": format, "prefer_upgrades": _prefer_upgrades, "starting_boons": _starting_boons, "reward_exclusions": _rules.reward_exclusions, "seed": seed_start, "count": count, "strategies": strategies,
+	print(JSON.stringify({"kind": "settings", "xp_enabled": _xp_enabled, "shop_priority": _shop_priority, "format": format, "prefer_upgrades": _prefer_upgrades, "starting_boons": _starting_boons, "reward_exclusions": _rules.reward_exclusions, "seed": seed_start, "count": count, "strategies": strategies,
 		"difficulties": difficulties, "budget": budget, "use_powers": not options.has("no-powers"), "enchant_first": options.has("enchant-first"), "limit": limit, "stages": _rules.stages,
 		"strengths": _rules.draw_policy.strength, "boons": _rules.roguelike.boons.keys(),
 		"blessings": _rules.roguelike.blessings.keys(), "dictionary": _lexicon.hash,
@@ -113,7 +118,7 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 		limit: int, trace: bool, use_powers: bool, enchant_first: bool) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var agent_rng := LexifoldStableRng.new(seed_value, 17)
-	var run := LexifoldRunController.start(seed_value, _rules, _lexicon, Mode.STANDARD, difficulty)
+	var run := LexifoldRunController.start(seed_value, _rules, _lexicon, Mode.STANDARD, difficulty, true, true, _xp_enabled)
 	if not _starting_boons.is_empty():
 		var seeded_state := run.read_state()
 		seeded_state.boons = _starting_boons.duplicate()
@@ -129,6 +134,9 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 			Phase.STAGE_RESULT:
 				run.advance_stage_result(state.revision)
 			Phase.REWARD:
+				for item in _shop_priority:
+					if run.buy_exchange_item(item, state.revision):
+						state = run.read_state()
 				var pick := _reward_index(state.pending_offers, strategy, enchant_first)
 				var offer := state.pending_offers[pick]
 				run.choose_reward(pick, offer.targets[0] if offer.kind == "enchantment" else 0, state.revision)
@@ -174,6 +182,12 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 			_: break
 	var final := run.read_state()
 	var result := _summary(final)
+	result.xp = final.economy
+	result.purchases = {}
+	for event in final.diagnostics:
+		if event.action == &"shop_purchase":
+			var item: String = event.detail.item
+			result.purchases[item] = int(result.purchases.get(item, 0)) + 1
 	var dims := Vector3i.ZERO
 	var bounds := final.board.bounds()
 	if not bounds.is_empty():

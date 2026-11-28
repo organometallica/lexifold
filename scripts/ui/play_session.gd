@@ -340,6 +340,14 @@ func activate_blessing(id: String, revision: int, ids: Array[int], letter: Strin
 	return true
 
 
+func buy_exchange_item(item: String, revision: int) -> bool:
+	if not run.buy_exchange_item(item, revision):
+		return false
+	state = run.read_state()
+	updated.emit()
+	return true
+
+
 func choose_reward(index: int, tile_id: int, revision: int) -> bool:
 	if not run.choose_reward(index, tile_id, revision):
 		return false

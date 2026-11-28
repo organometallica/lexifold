@@ -1,0 +1,3 @@
+Early Windows playtest. The new economy applies to freshly configured runs. Alpha.4 economy saves require alpha.4.
+True Wildcards are not stocked. Normal blanks and Catalyst packs are available.
+Physical controller/touch, non-Windows builds, and listening checks remain pending.

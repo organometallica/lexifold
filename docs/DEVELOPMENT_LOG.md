@@ -359,3 +359,34 @@ See [closed alpha release record](CLOSED_ALPHA.md) for exact archive path, size,
 - M4.3 added native rack and draft touch dragging, shared offset targets, second-finger cancellation, and compact landscape layout behavior.
 - M4.4 added Linux, Android and iOS presets. Windows export succeeded; the other export attempts reported missing dependencies. Desktop fixture captures and limitations are recorded in [Cross-platform development](CROSS_PLATFORM.md).
 - Before the changes, all 912 existing checks passed. The added platform interaction suite passed 16 headless checks and 20 graphical checks including four captures. Commands and export blockers are listed in the cross-platform guide.
+
+### M5 presentation playtest
+
+- M5.1 introduced the shared graphite and cyan theme and updated construction accents while retaining the established tile silhouette and value typography.
+- M5.2 added original cube branding, an independent title fixture, new-run disclosure, validated continue, Settings and Credits.
+- M5.3 added persistent audio buses, the attributed music loop, and gameplay cues. Exported builds use synthesized cues pending source WAV provenance.
+- M5.4 added optional first Standard run callouts, persistence, skipping and replay.
+- M5.5 introduced brief committed tile settling and explicit intersection accents in the existing score sequence. No changes to gameplay scoring or RNG.
+- Baseline 928 checks passed. Final headless regression 940 checks passed. The graphical presentation suite captured title, configuration, settings and guided gameplay. The separately versioned alpha.2 ZIP launched from a clean Windows extraction and exited normally. See the presentation guide for open acceptance checks.
+
+### 2026-11-28 | M5.6 distribution feedback
+
+Added configurable two-turn and final-turn urgency, persisted windowed/borderless fullscreen with F11, independent Music and Sound Effects gain/mute, stronger synthesized effects, and original Windows branding. Preserved the prior alpha archive and music loop. Hoarder is an isolated headless fixture with +2 per successful held stage and a provisional +16 cap. Ordinary rewards are unchanged. Transposition is deferred pending versioned bag provenance. Design-only concepts are recorded in TILE_ECONOMY_DESIGN.md.
+
+Baseline 940 checks passed. Revised full headless suite passed 946 checks, including the Hoarder fixture. The graphical presentation suite passed 31 checks and captured Settings and both urgency states. The Windows PE resource inspection confirmed the original icon artwork. A fresh extraction of 0.1.0-alpha.3 launched in fullscreen and exited successfully. Human listening, interactive packaged F11/settings, Explorer/taskbar inspection, and physical controller/touch verification remain open.
+
+Player ZIP: builds/distribution/0.1.0-alpha.3/Lexifold-0.1.0-alpha.3-Windows-x64.zip (41,403,269 bytes).
+ZIP SHA-256: F88D7850221D01B182F357697D6AD4CBC21DC56DEB1D2EBC403D9D71A4076C8F.
+Base: 1dece04976605e5107fb9702871af08dc8c0f8ee plus a private source snapshot with SHA-256 identity 3e5ccc22ba79cd7d3d0ff9c19559dfa571c3202ccd97acf7fd927a0c53b4d2cb.
+
+### M5.7 alpha.4 Windows playtest
+
+Implemented dedicated configuration and opening keyboard selection, playable-turn clocks and terminal summaries, local PNG export, movable companion urgency, categorized offers, and a checkpoint-backed run XP shop. The adaptive reward curve and catalog are documented in XP_ECONOMY.md and SHOP_CATALOG.md. Catalyst is supported through tagged undrawn recipes; True Wildcards and user-facing Hoarder acquisition are open.
+
+Headless regression passed 974 checks on the first integrated sweep, with five added XP edge checks then passing for a combined 979. Windows graphical fixtures passed 38 presentation and 32 economy checks. The graphical fixtures captured configuration, the companion, intermission, shop, and terminal summary, and saved the sample PNG. Clean extraction of alpha.4 launched and exited using the Windows renderer. A full interactive packaged run, listening review and physical device verification remain open.
+
+Paired solver probe: seeds 10000 and 10001 on Easy, Normal and Hard per format; greedy search, 10,000-node budget, equal paired seeds. XP policy tries extra slots, amplifier, letter and Catalyst packs at each intermission. Standard baseline 5/6 wins, mean 1,077; XP 6/6, mean 1,918. Extended baseline 2/6, mean 1,740; XP 6/6, mean 3,095. XP runs spent 390 in Standard and 495 in Extended, with considerable surplus. This sample suggests snowball risk and does not establish human difficulty or isolate which upgrade caused it. Raw logs are under builds/m57.
+
+Player ZIP: builds/distribution/0.1.0-alpha.4/Lexifold-0.1.0-alpha.4-Windows-x64.zip (41,427,310 bytes).
+ZIP SHA-256: 589C968C5D1F59CE761404227274480EDFE53D43A22253556282552909839182.
+Git base 1dece04976605e5107fb9702871af08dc8c0f8ee. Private source snapshot identity b902c7b63e26549fe6226750a7e23dd63db157950231e40f533400d7f20e586c. Previous packages preserved. No upload or M6 work.

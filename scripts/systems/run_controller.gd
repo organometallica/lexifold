@@ -402,7 +402,8 @@ static func _effect_receipts(evaluation: LexifoldMoveEvaluation) -> Array[Dictio
 				"points": event.points, "sources": event.get("sources", [event.source] if event.has("source") else []),
 				"immaturity_bonus": event.get("internal_adjustment", 0),
 				"phase_delta": event.get("phase_delta", event.points if event.kind == &"modifier" else 0),
-				"source_deltas": event.get("source_deltas", {}), "copied": event.get("copied", "")})
+				"source_deltas": event.get("source_deltas", {}), "copied": event.get("copied", ""),
+				"level": event.get("level", 1), "numerator": event.get("numerator", 0), "scale": event.get("scale", 0)})
 	return receipts
 
 

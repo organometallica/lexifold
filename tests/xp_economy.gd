@@ -56,7 +56,7 @@ func _run() -> void:
 	state = run.read_state()
 	var report := LexifoldPlaytestReport.collect(LexifoldPlaySession.new(run, rules), {})
 	var generated: Array = report.run.events.filter(func(event: Dictionary) -> bool: return event.action == &"reward_offer")
-	_check(report.schema == 2 and generated.size() == 3 and generated[0].reason == "stage" and
+	_check(report.schema == 3 and generated.size() == 3 and generated[0].reason == "stage" and
 		generated[1].reason == "added_slot" and generated[2].reason == "reroll" and
 		generated[2].choices.size() == 4 and generated[2].pools.size() == 4, "Structured report includes stage, slot and reroll offers")
 	_check(not generated[2].choices[0].has("targets") and not generated[2].has("rng"),

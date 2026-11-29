@@ -140,3 +140,7 @@ Build the feature-frozen alpha.6 with python tools/build_closed_alpha.py --freez
 ## Ascension playtest
 
 Infinite is the default New Run format. Classic, Standard and Extended retain their earlier content and checkpoints. See [Infinite mode](docs/INFINITE_MODE.md), [the reward catalog](docs/BOON_CATALOG.md) and [the balance probe](docs/BALANCE_ASCENSION.md). Run godot_console --headless --path . --script tests/ascension.gd for the Ascension checks. Build alpha.7 locally with python tools/build_closed_alpha.py --ascension.
+
+### Infinite calibration
+
+New Infinite runs use the alpha.8 curve, with higher requirements from Stage 5. Existing Infinite saves continue on their original curve. See [target progression](docs/INFINITE_TARGET_AUDIT.md), [Boon scaling](docs/BOON_SCALING_AUDIT.md), and [calibration results](docs/BALANCE_CALIBRATION.md). Build the local alpha.8 package with python tools/build_closed_alpha.py --calibration.

@@ -46,6 +46,45 @@ func run() -> void:
 		DirAccess.remove_absolute(created)
 	app.queue_free()
 	await process_frame
+	checks.append_array(_calibration_report())
 	var passed := checks.count(true)
 	print("Playtest report: %d passed, %d failed" % [passed, checks.size() - passed])
 	quit(0 if passed == checks.size() else 1)
+
+
+func _calibration_report() -> Array:
+	var rules := LexifoldRulesContent.load_bundled().formatted("infinite")
+	var lexicon := LexifoldLexicon.from_words(["CAT"])
+	var original := LexifoldRunController.start(334, rules, lexicon, LexifoldRunState.Mode.STANDARD,
+		LexifoldRunState.Difficulty.NORMAL, true, true, true, true)
+	var state := original.read_state()
+	state.rack.tiles.clear()
+	for index in 3:
+		var face := "CAT"[index]
+		state.rack.tiles.append(LexifoldTile.new(index + 1, face, rules.letter_value(face)))
+	state.boons.assign(["overclock", "grand_finale", "arcane_circuit"])
+	state.boon_state.arcane_circuit = {"factor": "1000000000000000000000000", "last_stage": 0}
+	state.turn.index = 5
+	state.turn.scheduled_plane = rules.plane_for_turn(5)
+	var controller := LexifoldRunController.new(state, rules, lexicon)
+	var draft := LexifoldPlacementDraft.new(LexifoldGrid.Axis.Y, 0)
+	for index in 3:
+		draft.place(Vector3i.UP * index, index + 1)
+	var preview := controller.preview(draft)
+	var result := controller.confirm(draft, 0)
+	state = controller.read_state()
+	var committed := controller.save_bytes()
+	var session := LexifoldPlaySession.new(controller, rules)
+	var report := LexifoldPlaytestReport.collect(session, {})
+	var balance: Dictionary = report.run.balance_by_stage["1"]
+	var public := JSON.stringify(report)
+	return [
+		result.valid() and result.total == preview.total and result.total is String,
+		report.schema == 3 and report.run.progression.id == "ascension-v2" and report.run.stage_target == 40,
+		report.run.scaling_boon_state.arcane_circuit.factor is String and balance.effects.arcane_circuit is String,
+		balance.effects.overclock == 4 and balance.target == 40 and balance.score == result.total,
+		report.run.xp.earned == state.economy.earned and balance.xp_earned == state.economy.earned,
+		report.run.events.any(func(item: Dictionary) -> bool: return item.get("multipliers", []).size() >= 2),
+		not public.contains("CAT") and not public.contains("instance_id") and not public.contains("\"targets\""),
+		controller.save_bytes() == committed,
+	]

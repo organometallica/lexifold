@@ -243,6 +243,9 @@ func _ready() -> void:
 			var format := _rules.formatted(id)
 			if format != null:
 				_formats[id] = format
+		var legacy := _rules.formatted("infinite", "ascension-v1")
+		if legacy != null:
+			_formats["ascension-v1"] = legacy
 	_lexicon = LexifoldLexicon.load_bundled()
 	if not OS.has_feature("closed_alpha"):
 		_fixtures = LexifoldBoardFixtures.load_specs()
@@ -1092,7 +1095,9 @@ func _record_result(state: LexifoldRunState, stats: Dictionary) -> bool:
 		return false
 	return _records.append({"id": id, "score": state.total_score,
 		"format": _rules.run_format, "outcome": LexifoldRunState.Phase.keys()[state.phase],
-		"category": "%s · %s · XP v%d" % [["Easy", "Normal", "Hard"][state.difficulty], _rules.run_format.capitalize(), state.economy.get("revision", 1)],
+		"category": "%s · %s · XP v%d" % [["Easy", "Normal", "Hard"][state.difficulty],
+			"Infinite · " + _rules.progression_id if _rules.is_infinite() and _rules.progression_id != "ascension-v1" else _rules.run_format.capitalize(),
+			state.economy.get("revision", 1)],
 		"won": state.phase == LexifoldRunState.Phase.WON, "stage": state.stage_index + 1,
 		"cleared": stats.crowns.size(), "completed": stats.crowns.size(), "crowns": stats.crowns,
 		"seed": str(state.seed), "ruleset": _rules.stage_hash, "multiplier": stats.get("largest_factor", 0), "duration": int(stats.ms) if stats.timed else -1,

@@ -190,3 +190,5 @@ See [alpha.5 feedback revision](M5_8_REBALANCE.md) for policy migration and addi
 ## M5.10 Ascension overlay
 
 Infinite adds generated stages, separate retirement and ranking, exact score and XP arithmetic, and a larger reward catalog. Existing finite mode definitions remain the balance controls. See [progression](INFINITE_MODE.md), [effects](EFFECT_ARCHITECTURE.md), and [build archetypes](BUILD_ARCHETYPES.md).
+
+Alpha.8 reuses all existing Boon mechanics and changes only future-run Infinite targets. Keep the alpha.7 profile reproducible. See [curve calibration](INFINITE_TARGET_AUDIT.md) and [Boon scaling](BOON_SCALING_AUDIT.md).

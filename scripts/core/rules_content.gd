@@ -13,6 +13,7 @@ var stage_hash: String
 var run_format := "classic"
 var expansion: Dictionary = {}
 var infinite: Dictionary = {}
+var progression_id := ""
 var ascension: Dictionary = {}
 var _generated_targets: Array[Array] = [[], [], []]
 var reward_exclusions: Array[String] = []
@@ -81,7 +82,7 @@ static func load_bundled() -> LexifoldRulesContent:
 	return rules
 
 
-func formatted(format: String) -> LexifoldRulesContent:
+func formatted(format: String, curve := "") -> LexifoldRulesContent:
 	if format == run_format:
 		return self
 	if run_format != "classic" or format not in ["standard", "extended", "infinite"]:
@@ -132,8 +133,39 @@ func formatted(format: String) -> LexifoldRulesContent:
 			result.roguelike.enchantments[id] = effects.enchantments[id]
 		result.roguelike_hash = (result.roguelike_hash + effect_raw).sha256_text()
 		result.infinite = definition
+		result.progression_id = "ascension-v1"
 		result.stage_hash = (result.stage_hash + infinite_raw).sha256_text()
+		if curve != "ascension-v1" and not result._apply_calibration(curve):
+			push_error("Invalid Infinite calibration")
+			return null
 	return result
+
+
+func _apply_calibration(curve: String) -> bool:
+	var path := "res://data/infinite_calibration.json"
+	var definition: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not definition is Dictionary or definition.get("version") != 2 or not definition.get("curves") is Dictionary:
+		return false
+	var id: String = definition.get("default", "") if curve.is_empty() else curve
+	var profile: Variant = definition.curves.get(id)
+	if not profile is Dictionary or not profile.get("early_targets") is Array or profile.early_targets.size() != stages.size():
+		return false
+	var candidate := infinite.duplicate(true)
+	candidate.version = 2
+	candidate.growth_percent = profile.get("growth_percent")
+	if not _valid_infinite(candidate, stages.size()):
+		return false
+	var previous := 0
+	for index in stages.size():
+		var target: Variant = profile.early_targets[index]
+		if not _positive_integer(target) or target <= previous:
+			return false
+		previous = int(target)
+		stages[index].target = previous
+	infinite = candidate
+	progression_id = id
+	stage_hash = (stage_hash + JSON.stringify({"id": id, "version": 2, "profile": profile})).sha256_text()
+	return true
 
 
 func _valid_ascension(definition: Dictionary) -> bool:

@@ -32,8 +32,20 @@ func _run() -> void:
 	var rules := base.formatted("infinite")
 	var lexicon := LexifoldLexicon.load_bundled()
 	_check(rules != null and rules.is_infinite() and not base.formatted("extended").is_infinite(), "Infinite is a separate rules format")
-	_check(rules.stage_target(7, 1) == 195 and rules.stage_target(8, 0) == 254 and
-		rules.stage_target(8, 1) == 264 and rules.stage_target(8, 2) == 273, "Finite first eight targets and configurable difficulty growth")
+	var legacy := base.formatted("infinite", "ascension-v1")
+	_check(legacy.stage_target(7, 1) == 195 and legacy.stage_target(8, 0) == 254 and
+		legacy.stage_target(8, 1) == 264 and legacy.stage_target(8, 2) == 273, "Released alpha.7 target recurrence remains reproducible")
+	_check(rules.stage_target(3, 1) == 125 and rules.stage_target(4, 1) == 170 and
+		rules.stage_target(8, 0) == 351 and rules.stage_target(8, 1) == 364 and
+		rules.stage_target(8, 2) == 377, "Calibration preserves the first four targets and steepens later targets")
+	_check(rules.stage_hash != legacy.stage_hash and rules.draw_policy.hash == legacy.draw_policy.hash and
+		rules.roguelike_hash == legacy.roguelike_hash, "Only the stage manifest changes between released Infinite rulesets")
+	var old := LexifoldRunController.start(334, legacy, lexicon, LexifoldRunState.Mode.STANDARD,
+		LexifoldRunState.Difficulty.NORMAL, true, true, true, true)
+	var old_bytes := old.save_bytes()
+	var old_resumed := LexifoldRunController.resume(old_bytes, base.formatted("infinite", "ascension-v1"), lexicon)
+	_check(old_resumed != null and old_resumed.save_bytes() == old_bytes and
+		LexifoldRunController.resume(old_bytes, rules, lexicon) == null, "Existing Infinite saves keep the original targets")
 	_check(rules.stage_target(100, 1) == base.formatted("infinite").stage_target(100, 1) and
 		rules.stage_target(100, 1) is String and rules.stage_start_turn(100) == 600, "Generated Stage 101 is exact and reproducible")
 	_check(rules.infinite_milestone(5) and rules.infinite_milestone(40) and not rules.infinite_milestone(41), "Milestone cadence")
@@ -68,6 +80,10 @@ func _run() -> void:
 	root.add_child(screen)
 	await process_frame
 	_check(screen._format_picker.get_selected_metadata() == "infinite", "Default new-run format")
+	screen.standard_checkpoint_path = "user://legacy-calibration-test-%d.dat" % OS.get_process_id()
+	_check(old.write_checkpoint(screen.standard_checkpoint_path) == OK and
+		screen._read_standard_checkpoint().content().progression_id == "ascension-v1", "Menu can resume an alpha.7 Infinite checkpoint")
+	DirAccess.remove_absolute(screen.standard_checkpoint_path)
 	root.remove_child(screen)
 	screen.free()
 	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":

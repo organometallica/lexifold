@@ -1,0 +1,8 @@
+Lexifold 0.1.0-alpha.8
+Early Windows playtest build
+
+* Infinite target growth and the expanded rewards are provisional. Late-stage balance needs human playtesting.
+* Existing Standard, Extended, and Classic configurations remain selectable.
+* Persistent wildcards, fused tiles, and projected words are experimental concepts outside this build.
+* The Windows executable is portable. Physical controller, Steam Deck, and mobile verification remain separate.
+* The game and local reports operate offline. Share a report only if you choose.

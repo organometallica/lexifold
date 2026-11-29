@@ -120,3 +120,7 @@ Alpha.6 is the M5.9 feature-frozen Windows playtest build. [Closeout disposition
 ### M5.10 Ascension
 
 The scoped feature-freeze exception covers Infinite progression, exact scoring, catalog expansion, long-run UI, and a private Windows build. The verified implementation and limitations are tracked in [Infinite mode](INFINITE_MODE.md), [the catalog](BOON_CATALOG.md), and [Ascension balance](BALANCE_ASCENSION.md). Human acceptance and physical-device verification remain open. M6 requires explicit authorization.
+
+### M5.10.1 Infinite calibration
+
+Alpha.8 calibrates new Infinite runs and preserves alpha.7 saves. Curve comparisons, the full Boon scaling audit and report schema 3 are documented. Verified Windows smoke and regression results are recorded. Human pacing and outstanding device verification remain open. The gameplay freeze is reinstated and M6 requires explicit authorization.

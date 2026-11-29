@@ -35,11 +35,11 @@ static func score_placement(state: LexifoldRunState, result: LexifoldMoveEvaluat
 	if "amplification" in state.used_blessings:
 		var factor := rules.effect("amplification_factor")
 		_add(result, {"kind": &"modifier", "label": "Amplification ×%d" % factor,
-			"points": Score.multiply(result.total, factor - 1)})
+			"points": Score.multiply(result.total, factor - 1), "numerator": factor - 1, "scale": 1})
 	if not state.economy.is_empty() and state.economy.amplifier > 0:
 		var level := int(state.economy.amplifier)
 		var bonus: Variant = Score.divide(Score.multiply(result.total, level), 10)
-		_add(result, {"kind": &"shop_amplifier", "label": "Score Amplifier", "points": bonus})
+		_add(result, {"kind": &"shop_amplifier", "label": "Score Amplifier", "points": bonus, "numerator": level, "scale": 10})
 	var target: Variant = rules.stage_target(state.stage_index, state.difficulty)
 	var score: Variant = Score.add(state.stage_score, result.total)
 	result.mastery = rules.mastery(score, target)
@@ -116,23 +116,24 @@ static func _tile_value(state: LexifoldRunState, result: LexifoldMoveEvaluation,
 	if tile.printed_value >= rules.effect("heavy_min") and "heavy_metal" in state.boons:
 		var added := value * (rules.effect("heavy_factor") - 1)
 		value += added
-		_explain(result, word, "Heavy Metal ×%d" % rules.effect("heavy_factor"), cell, added)
+		_explain(result, word, "Heavy Metal ×%d" % rules.effect("heavy_factor"), cell, added, rules.effect("heavy_factor"))
 	if tile.enchantment_id == &"volatile" and result.new_tiles.has(cell):
 		var added := value * (rules.effect("volatile_factor") - 1)
 		value += added
-		_explain(result, word, "Volatile ×%d" % rules.effect("volatile_factor"), cell, added)
+		_explain(result, word, "Volatile ×%d" % rules.effect("volatile_factor"), cell, added, rules.effect("volatile_factor"))
 	return LexifoldAscensionEffects.tile_score(state, result, rules, word, cell, tile, value) if not rules.ascension.is_empty() else value
 
 
 static func _explain(result: LexifoldMoveEvaluation, word: LexifoldWordRun, label: String,
-		cell: Vector3i, delta: int) -> void:
+		cell: Vector3i, delta: int, multiplier := 1) -> void:
 	_add(result, {"kind": &"effect_detail", "points": 0, "label": label, "phase_delta": delta,
-		"axis": word.axis, "cells": word.cells(), "cell": cell})
+		"axis": word.axis, "cells": word.cells(), "cell": cell, "numerator": multiplier - 1,
+		"scale": 1 if multiplier > 1 else 0})
 
 
 static func _word_factor(result: LexifoldMoveEvaluation, word: LexifoldWordRun, label: String,
 		points: int, factor: int) -> int:
-	_explain(result, word, "%s ×%d" % [label, factor], word.cells()[0], points * (factor - 1))
+	_explain(result, word, "%s ×%d" % [label, factor], word.cells()[0], points * (factor - 1), factor)
 	return points * factor
 
 

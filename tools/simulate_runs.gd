@@ -4,7 +4,7 @@ const Score := preload("res://scripts/core/score_number.gd")
 const Mode := LexifoldRunState.Mode
 const Phase := LexifoldRunState.Phase
 const Solver := preload("res://scripts/core/placement_solver.gd")
-const STRATEGIES := ["random", "greedy", "architect", "lexicographer", "frontier", "resource"]
+const STRATEGIES := ["random", "greedy", "architect", "lexicographer", "frontier", "resource", "combo"]
 const DIFFICULTIES := ["easy", "normal", "hard"]
 
 var _rules: LexifoldRulesContent
@@ -33,7 +33,7 @@ func _initialize() -> void:
 		_revised = true
 		_xp_enabled = true
 	_horizon = clampi(int(options.get("horizon", "15")), 1, 1000)
-	_rules = _rules.formatted(format)
+	_rules = _rules.formatted(format, String(options.get("curve", "")))
 	if _rules == null:
 		printerr("Unknown run format")
 		quit(1)
@@ -120,7 +120,7 @@ func _initialize() -> void:
 				quit(1)
 				return
 			_starting_boons.append(id)
-	print(JSON.stringify({"kind": "settings", "xp_enabled": _xp_enabled, "revised": _revised, "shop_priority": _shop_priority, "format": format, "prefer_upgrades": _prefer_upgrades, "starting_boons": _starting_boons, "reward_exclusions": _rules.reward_exclusions, "seed": seed_start, "count": count, "strategies": strategies,
+	print(JSON.stringify({"kind": "settings", "xp_enabled": _xp_enabled, "revised": _revised, "shop_priority": _shop_priority, "format": format, "curve": _rules.progression_id, "prefer_upgrades": _prefer_upgrades, "starting_boons": _starting_boons, "reward_exclusions": _rules.reward_exclusions, "seed": seed_start, "count": count, "strategies": strategies,
 		"difficulties": difficulties, "budget": budget, "use_powers": not options.has("no-powers"), "enchant_first": options.has("enchant-first"), "limit": limit, "stages": _rules.stages,
 		"horizon": _horizon if _rules.is_infinite() else 0, "growth": _rules.infinite.get("growth_percent", []), "strengths": _rules.draw_policy.strength, "boons": _rules.roguelike.boons.keys(),
 		"blessings": _rules.roguelike.blessings.keys(), "dictionary": _lexicon.hash,
@@ -168,6 +168,11 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 				var offer := state.pending_offers[pick]
 				run.choose_reward(pick, offer.targets[0] if offer.kind == "enchantment" else 0, state.revision)
 			Phase.PLAYING:
+				if strategy == "combo":
+					var targets := run.boon_targets("mirror")
+					if not targets.is_empty() and state.boon_state.get("mirror", {}).get("target", "") != targets[0]:
+						run.target_boon("mirror", targets[0], state.revision)
+						state = run.read_state()
 				var mode := Solver.Mode.AGENT if strategy == "random" else Solver.Mode.HIGH_SCORE
 				if strategy in ["architect", "lexicographer", "frontier"]:
 					mode = Solver.Mode.AGENT
@@ -183,13 +188,13 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 				if result.moves.is_empty():
 					if run.exchanges_left() > 0 and run.exchange(_replacement_ids(state), state.revision):
 						continue
-					if strategy == "resource" and use_powers and run.activate_blessing("renewal",
+					if strategy in ["resource", "combo"] and use_powers and run.activate_blessing("renewal",
 							state.revision, _replacement_ids(state)):
 						continue
 					run.pass_turn(state.revision)
 					continue
 				var move: Dictionary = _pick(result.moves, state, strategy, agent_rng)
-				if strategy == "resource" and use_powers and Score.compare(move.evaluation.total, 18) >= 0 and \
+				if strategy in ["resource", "combo"] and use_powers and Score.compare(move.evaluation.total, 18) >= 0 and \
 						Score.compare(state.stage_score, run.stage_target()) < 0 and state.insight >= run.blessing_cost("amplification"):
 					run.activate_blessing("amplification", state.revision)
 					state = run.read_state()
@@ -236,6 +241,8 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 		"checkpoint_bytes": run.save_bytes().size(), "seed": seed_value, "difficulty": DIFFICULTIES[difficulty], "strategy": strategy,
 		"score": final.total_score, "turns": final.turn.index, "stage": final.stage_index + 1, "cubes": final.board.size(),
 		"search": searches, "runtime_us": Time.get_ticks_usec() - started,
+		"scaling_state": final.boon_state, "rerolls": final.paid_rerolls,
+		"defeat_reason": "stage_target" if final.phase == Phase.LOST else "",
 		"replay_sha256": Marshalls.raw_to_base64(run.save_bytes()).sha256_text()})
 	if trace:
 		result["placements"] = action_trace
@@ -247,7 +254,7 @@ func _summary(state: LexifoldRunState) -> Dictionary:
 	var summary := {"exchanges": 0, "passes": 0, "scores": [], "stages": [], "boons": state.boons,
 		"rewards": {}, "blessings": {}, "insight_in": 0, "insight_out": 0,
 		"junctions": 0, "nexuses": 0, "rack_vowels": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-		"rare_used": 0, "effects": {}, "effect_points": {}, "effect_points_by_stage": {}, "reward_offers": {},
+		"rare_used": 0, "scientific_moves": 0, "effects": {}, "effect_points": {}, "effect_points_by_stage": {}, "reward_offers": {},
 		"upgrades": {}, "words_by_length": {}, "letter_use": {}, "immaturity_bonus": 0}
 	for turn in state.score_history:
 		for event in turn.events:
@@ -265,21 +272,23 @@ func _summary(state: LexifoldRunState) -> Dictionary:
 		match event.action:
 			&"placement":
 				summary.scores.append(detail.points)
+				summary.scientific_moves += int(Score.compare(detail.points, 100000000) >= 0)
 				summary.junctions += detail.junctions
 				summary.nexuses += detail.nexuses
 				for effect in detail.effects:
 					var label: String = effect.label if not String(effect.label).is_empty() else String(effect.kind)
 					summary.effects[label] = summary.effects.get(label, 0) + 1
-					if effect.phase_delta != 0:
-						summary.effect_points[label] = summary.effect_points.get(label, 0) + effect.phase_delta
+					var delta: Variant = effect.points if effect.kind == &"shop_amplifier" else effect.phase_delta
+					if Score.compare(delta, 0) != 0:
+						summary.effect_points[label] = Score.add(summary.effect_points.get(label, 0), delta)
 					var stage := str(event.stage + 1)
 					if not summary.effect_points_by_stage.has(stage):
 						summary.effect_points_by_stage[stage] = {}
 					var stage_effects: Dictionary = summary.effect_points_by_stage[stage]
-					stage_effects[label] = stage_effects.get(label, 0) + effect.phase_delta
+					stage_effects[label] = Score.add(stage_effects.get(label, 0), delta)
 					for source in effect.source_deltas:
-						stage_effects[source] = stage_effects.get(source, 0) + effect.source_deltas[source]
-						summary.effect_points[source] = summary.effect_points.get(source, 0) + effect.source_deltas[source]
+						stage_effects[source] = Score.add(stage_effects.get(source, 0), effect.source_deltas[source])
+						summary.effect_points[source] = Score.add(summary.effect_points.get(source, 0), effect.source_deltas[source])
 					summary.immaturity_bonus += effect.get("immaturity_bonus", 0)
 			&"pass": summary.passes += 1
 			&"exchange": summary.exchanges += 1

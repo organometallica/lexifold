@@ -420,3 +420,17 @@ Earlier archives were preserved and the package was not uploaded. M5 human accep
 Alpha.6 and its private input snapshot were verified and preserved. The pre-change run passed 1,009 checks. Infinite adds generated stages and retirement, exact scoring and XP, 79 new Boons and five individual enchantments, variable rack capacity, committed growth, bounded copy and repeat scoring, deliberate sacrifice and Abbreviation. The package keeps the finite modes and original finite manifests. See [the Ascension verification report](M5_10_ASCENSION.md) for build identity, catalog, comparisons, and remaining acceptance.
 
 Verification ran godot_console --headless --path . --script tests/<suite>.gd for run, spatial_revision, interaction, standard_run, roguelike, solver, expansion, playtest_report, platform_interaction, presentation, hoarder_fixture, xp_economy, alpha5 and ascension. Total 1,136 passed. Headless startup exited successfully. The graphical Ascension fixture and clean-extraction package startup passed. Package generation used python tools/build_closed_alpha.py --ascension. Trello tracks the implemented waves and the remaining advanced mechanics and verification. No source commit or publication was made for this work order.
+
+
+### M5.10.1 alpha.8 Infinite calibration
+
+The released alpha.7 baseline passed 1,136 headless checks. New Infinite runs now use ascension-v2. Comparative runs covered the original curve plus three progressively steeper profiles on four paired Normal seeds. Nine additional starting builds used two paired seeds and a Stage 50 horizon. The calibrated organic runs reached Stage 13. The strongest controlled start reached Stage 20 at 0.73× target. The report audit identified strong XP feedback and legitimate linear growth. No Boon values or shop rules changed. See [the simulation study](BALANCE_CALIBRATION.md), [exact targets](INFINITE_TARGET_AUDIT.md) and [Boon scaling](BOON_SCALING_AUDIT.md).
+
+Checkpoint compatibility preserves alpha.7 profiles and all finite formats. Report schema 3 adds progression data, phase-level scoring attribution, exact XP, persistent state and multiplier fractions for newly recorded receipts. The report remains local and voluntary. The regression suite passed 1,148 checks across 14 suites, including 19 report and 131 Ascension checks. Commands used godot_console --headless --path . --script tests/<suite>.gd and godot_console --headless --path . --quit. The packaged alpha.8 Windows executable passed clean extraction, graphical startup and clean exit using an isolated writable profile. Human pacing and physical devices remain unverified.
+
+Player ZIP: builds/distribution/0.1.0-alpha.8/Lexifold-0.1.0-alpha.8-Windows-x64.zip (41,500,824 bytes).
+ZIP SHA-256: 067ae2165b158cda4e4f3f6cf7e09541718d570e56b95144af849db91e12bda6.
+Git base: 37717919ffe76078789edde1d33f0b016f76a37a. Private source tree digest: a07ebd681c2def5ab0ff76f5f28936e128861f26fda8acda3dcf3c80760c411b.
+Reproduce with python tools/build_closed_alpha.py --calibration. Alpha.7 was preserved. Gameplay feature freeze reinstated. M6 has not started.
+
+The graphical report suite also passed all 19 checks at 1280 × 720. Two final-source simulations of Normal seed 10002 reproduced a Stage 13 result, 7,360 score and identical checkpoint digest. The editor repeated the existing safe-save and Windows semver resource warnings during export. The executable used the full prerelease version in its bundled metadata and emitted no errors on clean startup.

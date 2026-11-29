@@ -607,3 +607,7 @@ The gameplay feature set is frozen at M5.9. Existing mechanics may be verified a
 ### Authorized M5.10 Ascension revision
 
 Infinite is the default new-run format. Its six-turn stages use the Extended targets through Stage 8, then exact deterministic difficulty scaling. Infinite can end in defeat or confirmed retirement. Classic, Standard, Extended, Practice and Tutorial keep their existing format-specific rules. Only Abbreviation changes primary length in Infinite, through the authoritative validator and solver. See [Infinite mode](INFINITE_MODE.md) and [the reward catalog](BOON_CATALOG.md) for the scoped revisions.
+
+### Authorized M5.10.1 balance calibration
+
+New Infinite runs use the calibrated ascension-v2 stage profile. The first four stage targets match alpha.7. Stages 5–8 and the later difficulty-specific growth percentages increase. Saved Infinite runs keep their original profile. Targets never respond to a player’s score, recent results, or Boons. This calibration adds no gameplay features and reinstates the gameplay freeze. See [the curve audit](INFINITE_TARGET_AUDIT.md).

@@ -114,3 +114,5 @@ The M5.9 HUD uses a viewport-local countdown driven by the authoritative stage a
 ### M5.10 Ascension
 
 RulesContent owns generated targets and the versioned Infinite catalog. ScoreNumber centralizes exact wide arithmetic. The same effect evaluator drives visible previews, commit and solver rankings. RunCodec seals the format, effect state and pending offers. See [effect resolution](EFFECT_ARCHITECTURE.md) and [numeric representation](LARGE_NUMBER_SCORING.md).
+
+The Infinite rules loader resolves the progression profile before initializing a run. It hashes the active calibration profile into the stage manifest while preserving the original draw and effect identities. Resume tries both packaged Infinite manifests, new-run selection uses ascension-v2, and replay uses the loaded manifest. Report schema 3 aggregates phase deltas from committed receipts. It exports profile data, exact score and XP values, multiplier fractions where recorded, scaling state, and sanitized historical reward and shop events. Reports remain opt-in and local.

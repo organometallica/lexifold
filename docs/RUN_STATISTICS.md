@@ -9,3 +9,5 @@ Save Share Image renders a branded 1080×1350 PNG from a captured summary. It in
 Terminal Standard results created in alpha.5 can appear in [local Records](LOCAL_RECORDS.md).
 
 Infinite records rank by stage reached, stages cleared, then exact score. Retired runs appear separately from defeat. Last-eight crown summaries keep long results compact. Exported PNGs include reached and cleared stage counts and the best placement, with exact-number scientific formatting. See [Infinite mode](INFINITE_MODE.md).
+
+Alpha.8 distinguishes original and calibrated Infinite records. Opt-in report schema 3 includes the active profile, stage contribution totals keyed by effect, applied multiplier fractions recorded in placement events, persistent Boon values, and exact score/XP. It also includes shop and reroll spending, taken levels, and sanitized historical offers. Contributions are local scoring-phase deltas, without back-attributing later amplification. Older journal actions may lack multiplier fractions introduced by the schema. Report export excludes raw words, rack contents, tile targets, and solver candidates.

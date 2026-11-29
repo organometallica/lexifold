@@ -156,3 +156,5 @@ A development task is complete only when its acceptance criteria are met, the im
 Initial Android and iOS package and device smoke checks follow M2. M4 verifies mobile compatibility, touch, responsive layouts and physical devices. Successful package verification is mandatory before release on each mobile platform. Missing platform tooling or hardware defers those checks and does not block independent development.
 
 The prototype itself is complete only when an external player can install it, learn the controls, complete or fail a full offline run, replay with different rewards and submit actionable feedback without developer assistance. The release gates in the GDD take precedence over feature count.
+
+M5.10.1 reinstates the gameplay feature freeze. Keep alpha.7 Infinite checkpoints pinned to their original stage manifest and use ascension-v2 for new Infinite runs. M6 requires explicit authorization.

@@ -1,0 +1,2 @@
+Early Windows playtest. Physical controller and touch, non-Windows exports and listening checks remain pending.
+True Wildcards are not stocked. Older saves keep their prior economy rules and lack new record IDs.

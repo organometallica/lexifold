@@ -55,7 +55,8 @@ func draw_standard(rules: LexifoldRulesContent, rng: LexifoldStableRng,
 	for tile in rack.tiles:
 		letters.append("" if tile.is_blank else tile.letter)
 	var policy := rules.draw_policy
-	var strength := int(policy.strength[difficulty][stage])
+	var schedule: Array = policy.strength[difficulty]
+	var strength := int(schedule[mini(stage, schedule.size() - 1)])
 	var mass: Dictionary[String, int] = {}
 	var total := 0
 	var order := "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")

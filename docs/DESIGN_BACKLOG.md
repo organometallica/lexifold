@@ -49,3 +49,11 @@ Evaluate whether level-two offers arrive often enough, whether simpler lexical g
 The [tile-economy design](TILE_ECONOMY_DESIGN.md) tracks the mascot, bag population, fused fragments, variable capacity and persistent wildcard proposals.
 
 Future share integrations include operating-system sharing, X and Instagram. Require explicit player action and keep seeds and diagnostics out of default images.
+
+NEXI follow-ups include bespoke stretch, outfit and inspection poses, and more feedback from committed score events. Records may add details and lifetime metrics.
+
+Post-freeze research may expand eligible rack-category content, which currently has one or two choices in audited draws. NEXI art and future behavior remain experimental.
+
+## Deferred Ascension concepts
+
+The [catalog disposition table](BOON_CATALOG.md) lists the resolved work-order entries and the prerequisites for deferred mechanics. Persistent wildcards, fused tiles, projection, virtual gaps and geometry-dependent effects remain experimental. Revisit late-run balance from human or longer seeded evidence after accepting the Ascension build. The mascot remains disabled.

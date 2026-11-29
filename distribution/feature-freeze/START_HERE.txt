@@ -1,0 +1,7 @@
+LEXIFOLD 0.1.0-alpha.6
+Extract the ZIP and start Lexifold.exe.
+Choose New Run. The opening cell is selected and contextual guidance explains placement.
+Use Got it to dismiss an instruction or Skip guidance. To replay, open How to Play.
+The lower-left viewport counter shows your remaining turns. The top HUD shows whether the target is at risk.
+After a qualifying stage, inspect and confirm a reward, or visit The Exchange. Select Start Next Stage when ready.
+A run summary can save a local PNG. Export Playtest Report is optional and lets you inspect diagnostic data before saving.

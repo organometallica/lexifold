@@ -1,6 +1,8 @@
 class_name LexifoldPracticeScreen
 extends Control
 
+const Score := preload("res://scripts/core/score_number.gd")
+
 const Codes := LexifoldMoveEvaluation.ErrorCode
 const PresentationAudio := preload("res://scripts/ui/presentation_audio.gd")
 const PresentationTheme := preload("res://scripts/ui/presentation_theme.gd")
@@ -53,6 +55,7 @@ var _display_choice: OptionButton
 var _target_crossed := false
 var enable_roguelike := true
 var _boon_strip: HFlowContainer
+var _boon_scroll: ScrollContainer
 var _shown_boons: Array[String] = []
 var _shown_boon_levels: Dictionary[String, int] = {}
 var _move_status: Label
@@ -80,11 +83,22 @@ var _progress_overlay: PanelContainer
 var _progress_box: VBoxContainer
 var _progress_revision := -1
 const Economy := preload("res://scripts/systems/xp_economy.gd")
-const Mascot := preload("res://scripts/ui/viewport_mascot.gd")
-var _mascot: Mascot
+const TurnsPanel := preload("res://scripts/ui/turns_panel.gd")
+var _turns_panel: TurnsPanel
+var _guide_card: PanelContainer
+var _guide_heading: Label
+var _guide_outline: Panel
+var _guide_target: Control
+var _guide_key := ""
+var _guidance_dismissed := PackedStringArray()
 var _exchange_page := false
+var _selected_reward: Dictionary = {}
 const RunStatistics := preload("res://scripts/ui/run_statistics.gd")
 var _terminal_seen := false
+const LocalRecords := preload("res://scripts/systems/local_records.gd")
+var _records := LocalRecords.new()
+var _records_dialog: AcceptDialog
+var _records_body: VBoxContainer
 var _show_summary_button: Button
 var _turn_started := -1
 var _active_turn_ms := 0
@@ -225,7 +239,7 @@ func _ready() -> void:
 			_visibility_mode = saved
 	_rules = LexifoldRulesContent.load_bundled()
 	if _rules != null:
-		for id in ["classic", "standard", "extended"]:
+		for id in ["classic", "standard", "extended", "infinite"]:
 			var format := _rules.formatted(id)
 			if format != null:
 				_formats[id] = format
@@ -298,7 +312,9 @@ func start_standard(seed_value: int, difficulty: LexifoldRunState.Difficulty,
 	var run := LexifoldRunController.start(seed_value, content, _lexicon,
 		LexifoldRunState.Mode.STANDARD, difficulty, session.state.roguelike if replay_policy else enable_roguelike,
 		session.state.solver_rules if replay_policy else true,
-		not session.state.economy.is_empty() if replay_policy else xp_enabled)
+		not session.state.economy.is_empty() if replay_policy else xp_enabled,
+		Economy.revised(session.state.economy) if replay_policy else xp_enabled,
+		Crypto.new().generate_random_bytes(16).hex_encode() if xp_enabled or replay_policy else "")
 	if not _initialize_checkpoint(run, standard_checkpoint_path):
 		_show_checkpoint_failure()
 		return
@@ -393,6 +409,7 @@ func _begin_session(run: LexifoldRunController) -> void:
 	_progress_revision = -1
 	_terminal_seen = false
 	_exchange_page = false
+	_selected_reward.clear()
 	_turn_started = -1
 	_active_turn_ms = 0
 	_timed_turn = -1
@@ -464,6 +481,7 @@ func _build_menu() -> void:
 	box.add_child(help_row)
 	_button(help_row, "How to play", _show_quick_start)
 	_button(help_row, "Settings", func() -> void: _settings_dialog.popup_centered())
+	_button(help_row, "Records", _show_records)
 	_button(help_row, "Credits", func() -> void: _credits_dialog.popup_centered())
 	_gap(box, 10)
 	_main_menu_panel = panel
@@ -486,12 +504,16 @@ func _build_menu() -> void:
 	_standard_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	standard_options.add_child(_standard_seed)
 	_format_picker = OptionButton.new()
-	for format_id in ["standard", "extended", "classic"]:
+	for format_id in ["standard", "extended", "classic", "infinite"]:
 		if _formats.has(format_id):
-			var label: String = {"standard": "Standard · %d stages", "extended": "Extended · %d stages (experimental)",
-				"classic": "Classic · %d stages (M3.3 rules)"}[format_id] % _formats[format_id].stages.size()
+			var label := "Infinite"
+			if format_id != "infinite":
+				label = {"standard": "Standard · %d stages", "extended": "Extended · %d stages (experimental)",
+					"classic": "Classic · %d stages (M3.3 rules)"}[format_id] % _formats[format_id].stages.size()
 			_format_picker.add_item(label)
 			_format_picker.set_item_metadata(_format_picker.item_count - 1, format_id)
+			if format_id == "infinite":
+				_format_picker.select(_format_picker.item_count - 1)
 	_run_options.add_child(_format_picker)
 	_difficulty_note = _text(_run_options, "", 14, DIM)
 	_difficulty_picker.item_selected.connect(_describe_difficulty)
@@ -620,8 +642,13 @@ func _build_game() -> void:
 	_button(header, "Pause", func() -> void: dispatch(Action.PAUSE), "Pause (Esc / Menu)")
 
 	_boon_strip = HFlowContainer.new()
-	page.add_child(_boon_strip)
-	_boon_strip.hide()
+	_boon_scroll = ScrollContainer.new()
+	_boon_scroll.custom_minimum_size.y = 44
+	_boon_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(_boon_scroll)
+	_boon_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boon_scroll.add_child(_boon_strip)
+	_boon_scroll.hide()
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 12)
@@ -640,9 +667,9 @@ func _build_game() -> void:
 	view.custom_minimum_size = Vector2(310, 235)
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	play.add_child(view)
-	_mascot = Mascot.new()
-	view.add_child(_mascot)
-	_mascot.configure(settings_path)
+	_turns_panel = TurnsPanel.new()
+	view.add_child(_turns_panel)
+	_turns_panel.hide()
 	view.add_child(tools)
 	tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	tools.offset_left = 84
@@ -710,13 +737,7 @@ func _build_game() -> void:
 	_score_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sidebar.add_child(_score_panel)
 	var score := _inside(_score_panel, 15)
-	_guide_panel = VBoxContainer.new()
-	score.add_child(_guide_panel)
-	_guide = _text(_guide_panel, "", 15, INK)
-	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_guide.custom_minimum_size.x = 180
-	_button(_guide_panel, "Skip guidance", func() -> void: _set_guidance("skipped"))
-	_guide_panel.hide()
+	_build_guidance()
 	_preview_title = _text(score, "Placement", 19, INK)
 	_status = _text(score, "", 16, MINT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -775,11 +796,11 @@ func _build_game() -> void:
 	_nudge_right = _button(rack_head, "Move ›", func() -> void: _reorder(1))
 	_undo_button = _button(rack_head, "Undo", _undo, "Undo draft edit (Backspace)")
 	_clear_button = _button(rack_head, "Clear", _clear, "Clear draft (Ctrl+C)")
-	var rack := HBoxContainer.new()
-	rack.alignment = BoxContainer.ALIGNMENT_CENTER
+	var rack := HFlowContainer.new()
+	rack.alignment = FlowContainer.ALIGNMENT_CENTER
 	rack.add_theme_constant_override("separation", 6)
 	rack_body.add_child(rack)
-	for slot in _rules.number("rack_size") if _rules != null else 0:
+	for slot in LexifoldRulesContent.MAX_RACK_CAPACITY if _rules != null else 0:
 		var face := LexifoldLetterTileButton.new()
 		rack.add_child(face)
 		face.pressed.connect(func() -> void: dispatch(Action.SELECT_TILE, slot))
@@ -838,10 +859,10 @@ func _update_boon_strip() -> void:
 	for child in _boon_strip.get_children():
 		_boon_strip.remove_child(child)
 		child.queue_free()
-	_boon_strip.visible = not _shown_boons.is_empty()
+	_boon_scroll.visible = not _shown_boons.is_empty()
 	for id in _shown_boons:
 		var level := session.state.boon_level(id)
-		var description := _rules.boon_description(id, level)
+		var description := _active_boon_description(id, level)
 		var suffix := " · L%d" % level if _rules.boon_level_cap(id) > 1 else ""
 		var button := _button(_boon_strip, _effect_icon(id) + " " + _effect_name(id) + suffix,
 			func() -> void: _inspect_boon(id), description)
@@ -854,7 +875,7 @@ func _flash_boons(result: LexifoldMoveEvaluation) -> void:
 		return
 	for index in _shown_boons.size():
 		var id := _shown_boons[index]
-		var name := _effect_name(id)
+		var name := "Monogram" if id == "monogram" else _effect_name(id)
 		var active := false
 		for event in result.score_events:
 			active = active or String(event.get("label", "")).begins_with(name) or event.get("source_deltas", {}).has(id)
@@ -871,7 +892,7 @@ func _inspect_boon(id: String) -> void:
 		return
 	var dialog := AcceptDialog.new()
 	dialog.title = _effect_name(id)
-	dialog.dialog_text = _rules.boon_description(id, session.state.boon_level(id))
+	dialog.dialog_text = _active_boon_description(id, session.state.boon_level(id))
 	dialog.transient = true
 	dialog.exclusive = true
 	add_child(dialog)
@@ -1054,7 +1075,7 @@ func _build_progress_overlay() -> void:
 	card.add_theme_stylebox_override("panel", _style(Color("#203a42"), MINT, 12))
 	center.add_child(card)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(500, 470)
+	scroll.custom_minimum_size = Vector2(795, 525)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	card.add_child(scroll)
@@ -1065,27 +1086,105 @@ func _build_progress_overlay() -> void:
 	_progress_overlay.hide()
 
 
+func _record_result(state: LexifoldRunState, stats: Dictionary) -> bool:
+	var id := String(state.economy.get("run_id", ""))
+	if id.is_empty() or _developer or state.phase not in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.RETIRED]:
+		return false
+	return _records.append({"id": id, "score": state.total_score,
+		"format": _rules.run_format, "outcome": LexifoldRunState.Phase.keys()[state.phase],
+		"category": "%s · %s · XP v%d" % [["Easy", "Normal", "Hard"][state.difficulty], _rules.run_format.capitalize(), state.economy.get("revision", 1)],
+		"won": state.phase == LexifoldRunState.Phase.WON, "stage": state.stage_index + 1,
+		"cleared": stats.crowns.size(), "completed": stats.crowns.size(), "crowns": stats.crowns,
+		"seed": str(state.seed), "ruleset": _rules.stage_hash, "multiplier": stats.get("largest_factor", 0), "duration": int(stats.ms) if stats.timed else -1,
+		"longest": stats.longest, "longest_letters": stats.longest.length(), "best": stats.best,
+		"junctions": stats.junctions, "nexuses": stats.nexuses,
+		"boons": state.boons, "boon_levels": state.boon_levels,
+		"xp_earned": state.economy.earned, "xp_spent": state.economy.spent,
+		"date": Time.get_datetime_string_from_system(true), "build": LexifoldPlaytestReport.build_info().version})
+
+
+func _show_records() -> void:
+	if _records_dialog == null:
+		_records_dialog = AcceptDialog.new()
+		_records_dialog.title = "Records"
+		add_child(_records_dialog)
+		_records_body = VBoxContainer.new()
+		_records_body.custom_minimum_size = Vector2(560, 380)
+		_records_dialog.add_child(_records_body)
+	for child in _records_body.get_children():
+		_records_body.remove_child(child)
+		child.queue_free()
+	var data := _records.load_state()
+	if data.is_empty():
+		_text(_records_body, "Records could not be read. Your file was preserved.", 16, GOLD)
+	else:
+		var rows: Array = data.runs
+		if rows.is_empty():
+			_text(_records_body, "Finish a Standard run to see it here.", 16, DIM)
+		else:
+			rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return a.category < b.category if a.category != b.category else LexifoldLocalRecords.ranks_before(a, b))
+			var filters := OptionButton.new()
+			var categories: Array[String] = []
+			for row in rows:
+				if row.category not in categories:
+					categories.append(row.category)
+			categories.sort()
+			for category in categories:
+				filters.add_item(category)
+			_records_body.add_child(filters)
+			var ranking := RichTextLabel.new()
+			ranking.custom_minimum_size.y = 285
+			_records_body.add_child(ranking)
+			var fill := func(index: int) -> void:
+				var matched := rows.filter(func(row: Dictionary) -> bool: return row.category == categories[index])
+				ranking.clear()
+				ranking.add_text("Personal best %s\n\n" % (("Stage %d cleared" % matched[0].get("cleared", 0)) if matched[0].get("format") == "infinite" else Score.format(matched[0].score)))
+				for row in matched.slice(0, 10):
+					ranking.add_text("%s points  ·  %s  ·  Stage %d  ·  %s  ·  %s\n" % [
+						Score.format(row.score), String(row.get("outcome", "WON" if row.get("won", false) else "LOST")).capitalize(), row.get("stage", 0),
+						RunStatistics.duration(row.get("duration", -1)), String(row.get("date", "")).left(10)])
+			filters.item_selected.connect(fill)
+			fill.call(0)
+			_button(_records_body, "Clear local records…", func() -> void:
+				_records_dialog.hide()
+				_ask("Clear run records?", "Ranked local results will be erased.", func() -> void:
+					_records.clear()
+					_show_records()))
+	_records_dialog.popup_centered()
+
+
 func _show_terminal(state: LexifoldRunState) -> void:
 	for child in _progress_box.get_children():
 		_progress_box.remove_child(child)
 		child.queue_free()
 	_progress_overlay.show()
-	var title := "VICTORY" if state.phase == LexifoldRunState.Phase.WON else ("DEFEAT" if state.phase == LexifoldRunState.Phase.LOST else "RUN ENDED")
+	var title: String = {LexifoldRunState.Phase.WON: "VICTORY", LexifoldRunState.Phase.LOST: "DEFEAT",
+		LexifoldRunState.Phase.RETIRED: "RETIRED"}.get(state.phase, "RUN ENDED")
 	var stats := RunStatistics.build(state)
 	var descriptor := "%s · %s" % [["Easy", "Normal", "Hard"][state.difficulty], _rules.run_format.capitalize()]
-	var crowns := ", ".join(stats.crowns) if not stats.crowns.is_empty() else "No crowns earned"
+	var crowns := _recent_crowns(stats.crowns)
 	var details := RunStatistics.detail(stats)
 	_text(_progress_box, title, 40, GOLD if state.phase == LexifoldRunState.Phase.WON else INK)
+	if _record_result(state, stats):
+		_text(_progress_box, "✦ New Personal Best", 22, GOLD)
 	var reason := "All stages cleared." if state.phase == LexifoldRunState.Phase.WON else (
 		"Stage %d ended below its target." % (state.stage_index + 1) if state.phase == LexifoldRunState.Phase.LOST else "You ended this run.")
 	_text(_progress_box, reason, 16, DIM)
-	_text(_progress_box, "%s · %d points" % [descriptor, state.total_score], 22, INK)
-	_text(_progress_box, "%d / %d stages · %s" % [stats.crowns.size(), session.run.stage_count(), crowns], 15, DIM)
+	_text(_progress_box, "%s · %s points" % [descriptor, Score.format(state.total_score)], 22, INK)
+	_text(_progress_box, "%s stages cleared · %s" % [_stage_position(stats.crowns.size()), crowns], 15, DIM)
 	_text(_progress_box, details, 16, INK)
 	if not state.economy.is_empty():
-		_text(_progress_box, "%d XP earned · %d spent" % [state.economy.earned, state.economy.spent], 15, MINT)
+		_text(_progress_box, "%s XP earned · %s spent" % [Score.format(state.economy.earned), Score.format(state.economy.spent)], 15, MINT)
 	_text(_progress_box, "%d Blessings used · %d shop purchases" % [stats.blessings, stats.purchases], 14, DIM)
-	_text(_progress_box, "Fastest %s · Best placement %d" % [RunStatistics.duration(stats.fastest), stats.best], 14, DIM)
+	if not stats.monogram.is_empty():
+		var units := 0
+		var gain := 0
+		for level in stats.monogram:
+			units += stats.monogram[level].tiles
+			gain += stats.monogram[level].points
+		_text(_progress_box, "Monogram · %d matching cubes · +%d points" % [units, gain], 14, MINT)
+	_text(_progress_box, "Fastest %s · Best placement %s" % [RunStatistics.duration(stats.fastest), Score.format(stats.best)], 14, DIM)
 	if not state.boons.is_empty():
 		var owned := PackedStringArray()
 		for id in state.boons:
@@ -1104,16 +1203,28 @@ func _show_terminal(state: LexifoldRunState) -> void:
 	_button(_progress_box, "Main Menu", func() -> void: _progress_overlay.hide(); _menu_from_game())
 
 
+func _stage_position(number: int) -> String:
+	return str(number) if _rules.is_infinite() else "%d/%d" % [number, session.run.stage_count()]
+
+
+func _recent_crowns(crowns: Array) -> String:
+	if crowns.is_empty():
+		return "No crowns earned"
+	var recent := ", ".join(crowns.slice(maxi(0, crowns.size() - 8)))
+	return "Recent crowns · " + recent if crowns.size() > 8 else recent
+
+
 func _share_lines(state: LexifoldRunState, title: String, descriptor: String, stats: Dictionary) -> Array:
-	var crowns := ", ".join(stats.crowns) if not stats.crowns.is_empty() else "No crowns earned"
+	var crowns := _recent_crowns(stats.crowns)
 	var owned := PackedStringArray()
 	for id: String in state.boons.slice(0, 6):
 		owned.append("%s Lv%d" % [_effect_name(id), state.boon_level(id)])
 	var build := ", ".join(owned)
 	if state.boons.size() > 6:
 		build += " +%d more" % (state.boons.size() - 6)
-	return [title, descriptor, "%d points" % state.total_score,
-		"%d / %d stages" % [stats.crowns.size(), session.run.stage_count()], crowns,
+	return [title, descriptor, "%s points" % Score.format(state.total_score),
+		"Stage %s reached · %s cleared" % [_stage_position(state.stage_index + 1), _stage_position(stats.crowns.size())], crowns,
+		"Best placement +%s" % Score.format(stats.best),
 		RunStatistics.detail(stats), build, "Build " + LexifoldPlaytestReport.build_info().version]
 
 
@@ -1157,7 +1268,7 @@ func _save_share_image(lines: Array, status: Label) -> String:
 func _show_progress() -> void:
 	var state := session.state
 	var phase := state.phase
-	if state.mode == LexifoldRunState.Mode.STANDARD and phase in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.ABANDONED]:
+	if state.mode == LexifoldRunState.Mode.STANDARD and phase in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.ABANDONED, LexifoldRunState.Phase.RETIRED]:
 		if not _terminal_seen:
 			_terminal_seen = true
 			_show_terminal(state)
@@ -1174,18 +1285,23 @@ func _show_progress() -> void:
 		child.queue_free()
 	_progress_overlay.show()
 	if phase == LexifoldRunState.Phase.STAGE_RESULT:
-		var target := session.run.stage_target()
-		var achieved := state.stage_score >= target
+		var target: Variant = session.run.stage_target()
+		var achieved := Score.compare(state.stage_score, target) >= 0
 		if achieved:
 			_audio.cue("stage")
+		if achieved and _rules.is_infinite() and _rules.infinite_milestone(state.stage_index + 1):
+			_text(_progress_box, "✦ Milestone · Stage %d cleared" % (state.stage_index + 1), 22, GOLD)
 		var tier := _rules.mastery(state.stage_score, target)
-		_text(_progress_box, "Stage %d · %s" % [state.stage_index + 1, "Stage Complete" if achieved else "Stage Failed"], 28, INK)
+		_text(_progress_box, "Stage %d · %s" % [state.stage_index + 1, "Stage Complete" if achieved else ("Failsafe used" if state.stage_saved else "Stage Failed")], 28, INK)
 		_text(_progress_box, _crown_text[tier], 26, GOLD)
+		if _guidance_status == "pending" and state.stage_index == 0:
+			var explanation := "Bronze starts at target, Silver at 120% and Gold at 150%. Points above target earn XP." if achieved else "The stage is over. The result below shows how far you were from the target."
+			_text(_progress_box, explanation, 14, DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if not state.economy.is_empty():
-			_text(_progress_box, "+%d XP · %d available" % [state.economy.award, state.economy.earned - state.economy.spent], 16, MINT)
+			_text(_progress_box, "+%s XP · %s available" % [Score.format(state.economy.award), Score.format(Economy.balance(state.economy))], 16, MINT)
 		_text(_progress_box, RunStatistics.detail(RunStatistics.build(state, state.stage_index)), 14, DIM)
-		_text(_progress_box, "%d / %d points · %d%% achieved · %d turns" % [
-			state.stage_score, target, floori(100.0 * state.stage_score / maxi(1, target)), session.run.stage_turn()], 16, INK)
+		_text(_progress_box, "%s / %s points · %s%% achieved · %d turns" % [
+			Score.format(state.stage_score), Score.format(target), _score_percent(state.stage_score, target), session.run.stage_turn()], 16, INK)
 		if achieved:
 			var recovery := "Insight recovered +%d · %d / %d" % [state.stage_recovery, state.insight, state.insight_capacity]
 			for entry in state.diagnostics:
@@ -1195,7 +1311,7 @@ func _show_progress() -> void:
 						recovery += " · %d over capacity" % overflow
 			_text(_progress_box, recovery, 16, MINT)
 		else:
-			_text(_progress_box, "%d points short of the required score." % (target - state.stage_score), 16, GOLD)
+			_text(_progress_box, "%s points short of the required score." % Score.format(Score.subtract(target, state.stage_score)), 16, GOLD)
 		_button(_progress_box, "Choose reward" if not state.pending_offers.is_empty() else "Next",
 			func() -> void:
 				if session.continue_stage():
@@ -1211,15 +1327,24 @@ func _show_progress() -> void:
 			if _exchange_page:
 				_show_exchange_inventory(state)
 				return
-			_button(_progress_box, "Open The Exchange", func() -> void: _switch_exchange(true))
+		if state.economy.get("reward_locked", false):
+			_text(_progress_box, "Reward locked in", 27, GOLD)
+			_button(_progress_box, "Start Next Stage", func() -> void: session.start_next_stage()).grab_focus()
+			_button(_progress_box, "▤ Go to Shop", func() -> void: _switch_exchange(true))
+			return
 		_text(_progress_box, "Choose one reward", 28, INK)
-		if _guidance_status == "pending":
-			_text(_progress_box, "Boons last for this run. Upgrades strengthen an effect you already own.", 15, DIM)
+		if _guidance_status == "pending" and state.stage_index == 0:
+			_text(_progress_box, "Inspect category and rarity. Enchantments need a rack tile. Select Boon locks your choice.", 14, DIM)
 		if not state.boons.is_empty():
 			var names := PackedStringArray()
 			for id in state.boons:
 				names.append(_effect_name(id))
 			_text(_progress_box, "Active: " + ", ".join(names), 14, MINT).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if Economy.revised(state.economy):
+			_build_reward_cards(state)
+			return
+		if not state.economy.is_empty():
+			_button(_progress_box, "Open The Exchange", func() -> void: _switch_exchange(true))
 		for index in state.pending_offers.size():
 			var offer := state.pending_offers[index]
 			var detail: String = _rules.roguelike.enchantments[offer.id] if offer.kind == "enchantment" else \
@@ -1246,8 +1371,8 @@ func _show_progress() -> void:
 			var revision := state.revision
 			var take := _button(_progress_box, "Take %s" % _effect_name(offer.id), func() -> void:
 				var id := tiles.get_selected_id() if offer.kind == "enchantment" else 0
-				var next_target := int(_rules.stages[state.stage_index + 1].target)
-				_notice = "Stage %d · target %d points" % [state.stage_index + 2, next_target]
+				var next_target: Variant = _rules.stage_target(state.stage_index + 1, state.difficulty)
+				_notice = "Stage %d · target %s points" % [state.stage_index + 2, Score.format(next_target)]
 				if session.choose_reward(index, id, revision):
 					_audio.cue("reward")
 				elif session.run.checkpoint_error != OK:
@@ -1266,13 +1391,106 @@ func _show_progress() -> void:
 		controls[0].grab_focus()
 
 
+func _build_reward_cards(state: LexifoldRunState) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 185)
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_progress_box.add_child(scroll)
+	var row := Control.new()
+	var width := 230.0
+	var stride := width if state.pending_offers.size() <= 3 else 174.0
+	row.custom_minimum_size = Vector2(width + stride * maxi(0, state.pending_offers.size() - 1), 166)
+	scroll.add_child(row)
+	var target := OptionButton.new()
+	var cards: Array[Button] = []
+	var confirm := Button.new()
+	confirm.text = "Select Boon"
+	confirm.disabled = true
+	var detail := Label.new()
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var choose := func(index: int) -> void:
+		var offer: Dictionary = state.pending_offers[index]
+		_selected_reward = offer.duplicate(true)
+		for i in cards.size():
+			cards[i].set_pressed_no_signal(i == index)
+			cards[i].z_index = 2 if i == index else 0
+		detail.text = _rules.roguelike.enchantments[offer.id] if offer.kind == "enchantment" else _reward_description(offer)
+		target.clear()
+		target.visible = offer.kind == "enchantment"
+		if target.visible:
+			target.add_item("Choose a rack tile", 0)
+			for id in offer.targets:
+				var tile := state.rack.tile_by_id(id)
+				if tile != null:
+					target.add_item("%s · %d points" % [tile.letter, tile.printed_value], id)
+		confirm.disabled = target.visible
+	for index in state.pending_offers.size():
+		var offer: Dictionary = state.pending_offers[index]
+		var card := Button.new()
+		var category := String(offer.get("category", "enchantment" if offer.kind == "enchantment" else "placement"))
+		var emblem: String = {"placement": "◇", "rack": "▤", "enchantment": "✦"}.get(category, "◇")
+		var rarity := String(offer.get("rarity", ""))
+		var rank := "Common" if rarity.is_empty() else rarity.capitalize()
+		var name_text := "Monogram: " + String(offer.get("consonant", "")) if offer.id == "monogram" else _effect_name(offer.id)
+		var strategy: String = {"placement": "Shape your placements", "rack": "Manage your rack", "enchantment": "Empower one tile"}.get(category, "")
+		card.text = "%s %s · %s\n%s\n%s\n%s" % [
+			emblem, category.capitalize(), rank, emblem, name_text, strategy]
+		if offer.kind == "upgrade":
+			card.text += "\nLevel %d → %d" % [offer.level - 1, offer.level]
+		card.position = Vector2(index * stride, 4)
+		card.size = Vector2(width - 5, 153)
+		card.toggle_mode = true
+		var accent := GOLD if rarity == "rare" else (MINT if rarity == "uncommon" else DIM)
+		if rarity == "rare":
+			accent = Color("#a38af5")
+		card.add_theme_stylebox_override("normal", _style(Color("#18232f"), accent, 10))
+		card.add_theme_stylebox_override("pressed", _style(Color("#263b51"), accent, 10))
+		row.add_child(card)
+		cards.append(card)
+		card.pressed.connect(func() -> void: choose.call(index))
+		card.mouse_entered.connect(func() -> void: card.z_index = 4; row.move_child(card, -1))
+		card.mouse_exited.connect(func() -> void: card.z_index = 2 if card.button_pressed else 0)
+		card.focus_entered.connect(func() -> void: card.z_index = 3; row.move_child(card, -1))
+		card.focus_exited.connect(func() -> void: card.z_index = 2 if card.button_pressed else 0)
+	_progress_box.add_child(detail)
+	_progress_box.add_child(target)
+	target.hide()
+	_progress_box.add_child(confirm)
+	target.item_selected.connect(func(index: int) -> void: confirm.disabled = index <= 0)
+	confirm.pressed.connect(func() -> void:
+		var index := state.pending_offers.find(_selected_reward)
+		var tile := target.get_selected_id() if target.visible else 0
+		if index >= 0 and session.choose_reward(index, tile, state.revision):
+			_audio.cue("reward")
+		elif session.run.checkpoint_error != OK:
+			_show_checkpoint_failure())
+	var prior := state.pending_offers.find(_selected_reward)
+	if prior >= 0:
+		choose.call(prior)
+	else:
+		_selected_reward.clear()
+	if not state.economy.is_empty():
+		_button(_progress_box, "▤ Go to Shop", func() -> void: _switch_exchange(true))
+	for index in cards.size():
+		if index > 0:
+			cards[index].focus_neighbor_left = cards[index].get_path_to(cards[index - 1])
+		if index + 1 < cards.size():
+			cards[index].focus_neighbor_right = cards[index].get_path_to(cards[index + 1])
+		cards[index].focus_neighbor_bottom = cards[index].get_path_to(confirm)
+	if not cards.is_empty():
+		cards[maxi(0, prior)].grab_focus()
+
+
 func _write_intermission_progress(state: LexifoldRunState) -> void:
-	var total := session.run.stage_count()
-	_text(_progress_box, "After Stage %d / %d · Next: %d" % [state.stage_index + 1, total, state.stage_index + 2], 18, INK)
+	_text(_progress_box, "After Stage %s · Next: %d" % [_stage_position(state.stage_index + 1), state.stage_index + 2], 18, INK)
 	var stats := RunStatistics.build(state)
 	if not stats.crowns.is_empty():
-		_text(_progress_box, ", ".join(stats.crowns), 14, GOLD)
-	_text(_progress_box, "%d XP · %d stages remaining" % [state.economy.earned - state.economy.spent, total - state.stage_index - 1], 16, MINT)
+		_text(_progress_box, _recent_crowns(stats.crowns), 14, GOLD)
+	var balance := "%s XP" % Score.format(Economy.balance(state.economy))
+	if not _rules.is_infinite():
+		balance += " · %d stages remaining" % [session.run.stage_count() - state.stage_index - 1]
+	_text(_progress_box, balance, 16, MINT)
 
 
 func _switch_exchange(value: bool) -> void:
@@ -1283,8 +1501,13 @@ func _switch_exchange(value: bool) -> void:
 
 func _show_exchange_inventory(state: LexifoldRunState) -> void:
 	_text(_progress_box, "The Exchange", 30, INK)
+	if _guidance_status == "pending" and state.stage_index == 0:
+		_text(_progress_box, "XP is earned above target. Tile packs go into the bag. Rerolls replace unclaimed offers. Revised runs allow one permanent upgrade per intermission.", 14, DIM)
 	if not state.boons.is_empty():
 		_text(_progress_box, "Active Boons: " + ", ".join(state.boons), 14, DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if Economy.revised(state.economy):
+		var used := String(state.economy.upgrade_this_stage)
+		_text(_progress_box, "One permanent upgrade available" if used.is_empty() else "Permanent upgrade purchased: " + _effect_name(used), 14, GOLD)
 	var back := _button(_progress_box, "Back to rewards", func() -> void: _switch_exchange(false))
 	var goods := {
 		"letter_pack": "Letter pack · %s ×5" % state.economy.letter,
@@ -1297,17 +1520,52 @@ func _show_exchange_inventory(state: LexifoldRunState) -> void:
 	}
 	for id: String in goods:
 		var cost := Economy.price(state.economy, id)
-		var button := _button(_progress_box, "%s · %s" % [goods[id], "Sold out" if cost < 0 else "%d XP" % cost], func() -> void:
+		var reason := "Sold out" if cost < 0 else "%d XP" % cost
+		if cost < 0 and Economy.is_permanent(id) and not String(state.economy.get("upgrade_this_stage", "")).is_empty():
+			reason = "Stage upgrade used"
+		elif id == "reroll" and state.economy.get("reward_locked", false):
+			reason = "Reward locked"
+		var button := _button(_progress_box, "%s · %s" % [goods[id], reason], func() -> void:
 			_ask("Confirm purchase", "%s for %d XP?" % [goods[id], cost], func() -> void:
+				if id == "reroll":
+					_selected_reward.clear()
 				if session.buy_exchange_item(id, state.revision):
 					_audio.cue("reward")
 				elif session.run.checkpoint_error != OK:
 					_show_checkpoint_failure()))
-		button.disabled = cost < 0 or cost > state.economy.earned - state.economy.spent
+		button.disabled = cost < 0 or Score.compare(cost, Economy.balance(state.economy)) > 0
 	back.grab_focus()
 
 
+func _active_boon_description(id: String, level: int) -> String:
+	var description := _reward_description({"id": id, "level": level, "consonant": session.state.economy.get("monogram", "")})
+	var effect: Dictionary = session.state.boon_state.get(id, {})
+	if effect.has("points"):
+		description += "\nCurrent bonus +" + Score.format(effect.points)
+	if effect.has("factor"):
+		var whole: Variant = Score.divide(effect.factor, LexifoldAscensionEffects.FACTOR_SCALE)
+		var fractional: Variant = Score.subtract(effect.factor, Score.multiply(whole, LexifoldAscensionEffects.FACTOR_SCALE))
+		var factor := "%s.%04d" % [whole, fractional] if whole is int and whole < 1000 else Score.format(whole)
+		description += "\nCurrent multiplier ×" + factor
+	if effect.has("target"):
+		description += "\nCopying " + _effect_name(effect.target)
+	if id == "failsafe" and session.state.failsafe_spent:
+		description += "\nAlready used in this run."
+	if id == "supercharger":
+		description += "\n%d placements remaining." % (3 - int(effect.get("uses", 0)))
+	return description
+
+
+func _reward_description(offer: Dictionary) -> String:
+	if offer.id == "monogram":
+		return "Specialize in %s. Earn +%d points per new matching cube." % [
+			offer.consonant, int(Economy.config.revision_2.monogram_points[offer.get("level", 1) - 1])]
+	return _rules.boon_description(offer.id, offer.get("level", 1))
+
+
 func _effect_name(id: String) -> String:
+	if id == "monogram" and session != null and not String(session.state.economy.get("monogram", "")).is_empty():
+		return "Monogram: " + session.state.economy.monogram
 	return id.replace("_", " ").capitalize()
 
 
@@ -1417,7 +1675,7 @@ func _build_minimap(parent: VBoxContainer) -> void:
 	minimap.overview = true
 	minimap.accessibility_name = "Structure camera"
 	minimap.focus_mode = Control.FOCUS_ALL
-	minimap.custom_minimum_size = Vector2(0, 205)
+	minimap.custom_minimum_size = Vector2(0, 185)
 	minimap.cell_chosen.connect(_minimap_pick)
 	box.add_child(minimap)
 	var tools := HBoxContainer.new()
@@ -1588,22 +1846,6 @@ func _build_dialogs() -> void:
 	settings_box.add_child(reduced)
 	reduced.toggled.connect(_set_reduced_motion)
 	_settings_dialog.about_to_popup.connect(func() -> void: reduced.set_pressed_no_signal(_reduced_motion))
-	_text(settings_box, "Companion", 19, INK)
-	var mascot_toggle := CheckBox.new()
-	mascot_toggle.text = "Show construction companion"
-	mascot_toggle.button_pressed = _mascot.visible
-	mascot_toggle.toggled.connect(func(value: bool) -> void: _mascot.visible = value; _mascot.persist())
-	settings_box.add_child(mascot_toggle)
-	var commentary := CheckBox.new()
-	commentary.text = "Companion comments"
-	commentary.button_pressed = _mascot.commentary
-	commentary.toggled.connect(func(value: bool) -> void: _mascot.commentary = value; _mascot.persist())
-	settings_box.add_child(commentary)
-	_button(settings_box, "Move companion to opposite side", func() -> void:
-		_mascot.normalized.x = 0.08 if _mascot.normalized.x > 0.5 else 0.91
-		_mascot.reposition()
-		_mascot.persist())
-	_button(settings_box, "Reset companion position", _mascot.reset_position)
 	_text(settings_box, "Board", 19, INK)
 	_menu_values = _value_checkbox(settings_box)
 	_settings_dialog.about_to_popup.connect(func() -> void: _menu_values.set_pressed_no_signal(_show_values))
@@ -1641,7 +1883,8 @@ func _build_dialogs() -> void:
 		_ask("Return to menu?", "The current session will close.",
 			func() -> void: _pause.hide(); _menu_from_game()))
 	_abandon_button = _button(box, "Abandon Standard run…", func() -> void:
-		_ask("Abandon Standard run?", "This ends the run. You can still inspect the board.",
+		_ask("Retire from Infinite run?" if _rules.is_infinite() else "Abandon run?",
+			"This ends the run. You can still inspect the board.",
 			func() -> void:
 				if not session.abandon() and session.run.checkpoint_error != OK:
 					_show_checkpoint_failure()))
@@ -1804,32 +2047,158 @@ func _set_guidance(value: String) -> void:
 	config.load(settings_path)
 	config.set_value("onboarding", "status", value)
 	config.save(settings_path)
+	if value == "pending":
+		_guidance_dismissed.clear()
+		config.set_value("onboarding", "dismissed", _guidance_dismissed)
+		config.save(settings_path)
 	_guidance_status = value
 	_update_guidance()
+
+
+func _build_guidance() -> void:
+	_guide_outline = Panel.new()
+	_guide_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guide_outline.add_theme_stylebox_override("panel", _style(Color.TRANSPARENT, GOLD, 9))
+	_guide_outline.z_index = 7
+	add_child(_guide_outline)
+	_guide_outline.hide()
+	_guide_card = PanelContainer.new()
+	_guide_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guide_card.z_index = 8
+	_guide_card.custom_minimum_size.x = 295
+	_guide_card.add_theme_stylebox_override("panel", _style(Color("#152738"), GOLD, 10))
+	add_child(_guide_card)
+	_guide_panel = _inside(_guide_card, 12)
+	_guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guide_heading = _text(_guide_panel, "", 22, GOLD)
+	_guide = _text(_guide_panel, "", 16, INK)
+	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := HBoxContainer.new()
+	_guide_panel.add_child(actions)
+	_button(actions, "Got it", _dismiss_guidance)
+	_button(actions, "Skip guidance", func() -> void: _set_guidance("skipped"))
+	var config := ConfigFile.new()
+	config.load(settings_path)
+	_guidance_dismissed = config.get_value("onboarding", "dismissed", PackedStringArray())
+	_guide_panel.hide()
+	_guide_card.hide()
+
+
+func _dismiss_guidance() -> void:
+	if not _guide_key in _guidance_dismissed:
+		_guidance_dismissed.append(_guide_key)
+	var config := ConfigFile.new()
+	config.load(settings_path)
+	config.set_value("onboarding", "dismissed", _guidance_dismissed)
+	config.save(settings_path)
+	_update_guidance()
+	view.grab_focus()
 
 
 func _update_guidance() -> void:
 	if _guide_panel == null:
 		return
-	var shown := session != null and session.state.mode == LexifoldRunState.Mode.STANDARD and _guidance_status == "pending"
-	_guide_panel.visible = shown and session.state.phase == LexifoldRunState.Phase.PLAYING
-	if not shown:
+	var shown := session != null and _game_page.visible and session.state.mode == LexifoldRunState.Mode.STANDARD and _guidance_status == "pending"
+	shown = shown and session.state.phase == LexifoldRunState.Phase.PLAYING
+	_guide_key = ""
+	if shown:
+		var state := session.state
+		if state.board.size() == 0:
+			if session.preview.valid():
+				_guide_key = "confirm"
+				_guide_heading.text = "Confirm your word"
+				_guide.text = "Check the projected score, then Confirm to lock in the word."
+				_guide_target = confirm_button
+			else:
+				_guide_key = "opening"
+				_guide_heading.text = "Build through the centre"
+				var instructions := "Select a rack tile with A, move the cursor, then press A to place." if input_device == "controller" else (
+					"Tap a tile and a cell, or drag a tile to the grid." if input_device == "touch" else "The centre cell is selected. Type or drag tiles from the rack.")
+				_guide.text = "Build words to meet your stage target. " + instructions
+				_guide_target = view
+		elif state.score_history.size() <= 1:
+			_guide_key = "anchor"
+			_guide_heading.text = "The plane rotated"
+			_guide.text = "Reuse an existing letter to anchor your word. Use the slice arrows to reach another layer. The map previews the next plane."
+			_guide_target = _plane_heading
+		elif not "crosswords" in _guidance_dismissed:
+			_guide_key = "crosswords"
+			_guide_heading.text = "Check your crosswords"
+			_guide.text = "Your main word needs 3 letters. Dictionary-valid crosses can have 2. Intersections create Junctions and Nexuses."
+			_guide_target = _preview_title
+		elif state.roguelike and not "powers" in _guidance_dismissed:
+			_guide_key = "powers"
+			_guide_heading.text = "Spend Insight on Blessings"
+			_guide.text = "Open Powers to inspect costs. Revelation searches for a legal placement. Confirmed use can raise its future cost."
+			_guide_target = _powers_button
+		elif not "navigation" in _guidance_dismissed:
+			_guide_key = "navigation"
+			_guide_heading.text = "Inspect the structure"
+			_guide.text = "Use the camera presets and visibility buttons to inspect other layers. Find letter locates matching cubes."
+			_guide_target = _preset_buttons[0]
+		else:
+			_guide_key = "progress"
+			_guide_heading.text = "Meet the stage target"
+			_guide.text = "The HUD tracks confirmed score and mastery. The numbered panel shows how many turns you have left."
+			_guide_target = _hud
+	shown = shown and not _guide_key in _guidance_dismissed
+	_guide_panel.visible = shown
+	_guide_card.visible = shown
+	_guide_outline.visible = shown
+	_layout_guidance()
+
+
+func _layout_guidance() -> void:
+	if _guide_card == null or not _guide_panel.visible:
+		return
+	var active := _game_page.visible and _can_camera() and not _settings_dialog.visible
+	_guide_card.visible = active
+	_guide_outline.visible = active
+	if not active:
+		return
+	var target := _guide_target.get_global_rect()
+	if _guide_target == view:
+		var point := view.get_global_rect().position + view.screen_at(Vector3i.ZERO)
+		target = Rect2(point - Vector2(18, 18), Vector2(36, 36))
+	var local := target.position - global_position
+	_guide_outline.position = local - Vector2(4, 4)
+	_guide_outline.size = target.size + Vector2(8, 8)
+	var card_size := _guide_card.get_combined_minimum_size()
+	_guide_card.size = card_size
+	var bounds := (size - card_size - Vector2(8, 8)).max(Vector2(8, 8))
+	var candidates := [Vector2(local.x - card_size.x - 14, local.y - card_size.y * 0.45),
+		Vector2(local.x + target.size.x + 14, local.y - card_size.y * 0.45),
+		Vector2(local.x, local.y + target.size.y + 14), Vector2(local.x, local.y - card_size.y - 14)]
+	var counter := Rect2(_turns_panel.global_position - global_position, _turns_panel.size)
+	var reserve := Rect2()
+	if _guide_target == view:
+		var board := view.get_global_rect()
+		reserve = Rect2(board.position.x - global_position.x, local.y - 20, board.size.x, target.size.y + 40)
+	elif _guide_target == confirm_button:
+		reserve = Rect2(_score_panel.global_position - global_position, _score_panel.size)
+	var best := INF
+	for proposed: Vector2 in candidates:
+		var position_try := proposed.clamp(Vector2(8, 8), bounds)
+		var box := Rect2(position_try, card_size)
+		var overlap := box.intersection(Rect2(local, target.size).grow(6)).get_area() * 3.0
+		if _turns_panel.visible:
+			overlap += box.intersection(counter.grow(6)).get_area()
+		if reserve.has_area():
+			overlap += box.intersection(reserve).get_area()
+		var penalty := overlap + position_try.distance_to(proposed)
+		if penalty < best:
+			best = penalty
+			_guide_card.position = position_try
+
+
+func _update_turns_panel() -> void:
+	if _turns_panel == null or session == null:
 		return
 	var state := session.state
-	if state.stage_index > 0 or (state.turn.index >= 4 and state.phase == LexifoldRunState.Phase.PLAYING):
-		_set_guidance("complete")
-		return
-	if state.board.size() == 0:
-		if session.preview.valid():
-			_guide.text = "Check the projected score, then confirm to lock in your word."
-		else:
-			var instructions := "Select a tile with A, move the cursor, then press A to place." if input_device == "controller" else (
-				"Tap a tile and a cell, or drag a tile to the grid." if input_device == "touch" else "Click a cell and type, or drag tiles from the rack.")
-			_guide.text = "Build through the centre square. " + instructions
-	elif state.score_history.size() <= 1:
-		_guide.text = "The construction plane changed. Reuse an existing letter as an anchor. The map shows the next plane."
-	else:
-		_guide.text = "Check the stage target and remaining turns. Any new crosswords must also be valid."
+	var allowance := session.run.stage_allowance()
+	_turns_panel.visible = _game_page.visible and state.mode == LexifoldRunState.Mode.STANDARD and state.phase == LexifoldRunState.Phase.PLAYING
+	if _turns_panel.visible:
+		_turns_panel.present(maxi(0, allowance - session.run.stage_turn()), allowance, _reduced_motion)
 
 
 func _refresh() -> void:
@@ -1876,11 +2245,11 @@ func _refresh() -> void:
 	if state.mode == LexifoldRunState.Mode.STANDARD:
 		_update_stage_meter(ended, has_draft)
 	else:
-		_mascot.react(0, 0, false, 0)
 		_hud.text = "Practice   |   %d turns left" % remaining if not ended else "Practice complete"
-	_score_total.text = str(state.total_score)
+	_score_total.text = Score.format(state.total_score)
+	_score_total.tooltip_text = str(state.total_score)
 	_result_actions.visible = ended
-	_show_summary_button.visible = state.mode == LexifoldRunState.Mode.STANDARD and state.phase in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.ABANDONED]
+	_show_summary_button.visible = state.mode == LexifoldRunState.Mode.STANDARD and state.phase in [LexifoldRunState.Phase.WON, LexifoldRunState.Phase.LOST, LexifoldRunState.Phase.ABANDONED, LexifoldRunState.Phase.RETIRED]
 	_report_result_button.visible = ended
 	_continue_stage_button.visible = state.phase == LexifoldRunState.Phase.STAGE_RESULT
 	_restart_result_button.visible = not _continue_stage_button.visible
@@ -1913,17 +2282,18 @@ func _refresh() -> void:
 	_undo_button.disabled = not editable or not session.can_undo()
 	_clear_button.disabled = not editable or not has_draft
 	_pass_button.disabled = not editable or has_draft
-	_exchange_button.disabled = not editable or has_draft or state.exchange_used
+	_exchange_button.disabled = not editable or has_draft or session.run.exchanges_left() == 0
 	_nudge_left.disabled = not editable or session.rack_order.find(session.selected_id) <= 0
 	var order_index := session.rack_order.find(session.selected_id)
 	_nudge_right.disabled = not editable or order_index < 0 or order_index >= session.rack_order.size() - 1
 	confirm_button.disabled = not editable or not has_draft or not session.word_error.is_empty() or not session.preview.valid()
-	confirm_button.text = "Confirm word   +%d" % session.preview.total if not confirm_button.disabled else "Confirm word"
+	confirm_button.text = "Confirm word   +%s" % Score.format(session.preview.total) if not confirm_button.disabled else "Confirm word"
 	_pointer_line.text = "Choose a construction preset to place" if not view.can_pick_plane() else (
 		str(session.cursor) + _cell_status() if _developer and view.coordinate_labels else
 		("Type or drag tiles" if session.cursor_selected else "Select a starting cell"))
 
-	_rack_title.text = "Rack   ·   1–%d" % rack_buttons.size()
+	var capacity := _rules.rack_capacity(state)
+	_rack_title.text = "Rack · %d/%d" % [state.rack.tiles.size(), capacity]
 	_update_rack(editable)
 	_show_preview(ended, has_draft)
 	_show_progress()
@@ -1942,55 +2312,59 @@ func _draw_crown() -> void:
 
 
 func _update_stage_meter(ended: bool, has_draft: bool) -> void:
-	var score := session.state.stage_score
-	var target := session.run.stage_target()
+	var score: Variant = session.state.stage_score
+	var target: Variant = session.run.stage_target()
 	var remaining := maxi(0, session.run.stage_allowance() - session.run.stage_turn())
 	var turn_label := "1 turn left" if remaining == 1 else "%d turns left" % remaining
-	_hud.text = "Stage %d/%d   |   %s\nStage score %d / %d" % [
-		session.state.stage_index + 1, session.run.stage_count(), turn_label, score, target]
+	_hud.text = "Stage %s   |   %s\nStage score %s / %s" % [
+		_stage_position(session.state.stage_index + 1), turn_label, Score.format(score), Score.format(target)]
 	var can_project := not ended and has_draft and session.word_error.is_empty() and session.preview.valid()
-	var projected := score + session.preview.total if can_project else score
-	for bar in [_stage_projected, _stage_confirmed]:
-		bar.max_value = maxi(1, target)
-	if session.state.roguelike:
-		var gold := _rules.mastery_threshold(maxi(target, 1), 3)
-		_stage_projected.max_value = gold
-		_stage_confirmed.max_value = gold
-	_stage_projected.value = projected
-	_stage_confirmed.value = score
+	var projected: Variant = Score.add(score, session.preview.total) if can_project else score
+	var maximum: Variant = _rules.mastery_threshold(target, 3) if session.state.roguelike else target
+	if Score.compare(maximum, 0) <= 0:
+		maximum = 1
+	if maximum is int and projected is int and score is int:
+		_stage_projected.max_value = maximum
+		_stage_confirmed.max_value = maximum
+		_stage_projected.value = projected
+		_stage_confirmed.value = score
+	else:
+		_stage_projected.max_value = 1000
+		_stage_confirmed.max_value = 1000
+		_stage_projected.value = _score_meter_value(projected, maximum)
+		_stage_confirmed.value = _score_meter_value(score, maximum)
 	_stage_event.visible = true
-	_hud.tooltip_text = "%s · %d confirmed points" % [["Easy", "Normal", "Hard"][session.state.difficulty], score]
+	_hud.tooltip_text = "%s · %s confirmed points" % [["Easy", "Normal", "Hard"][session.state.difficulty], str(score)]
 	if can_project:
-		_hud.tooltip_text += " · %d with this draft" % projected
-	if session.state.roguelike and target > 0:
+		_hud.tooltip_text += " · %s with this draft" % str(projected)
+	if session.state.roguelike and Score.compare(target, 0) > 0:
 		var tier := _rules.mastery(score, target)
 		_crown_rank = tier
 		_crown_icon.queue_redraw()
 		var projected_tier := _rules.mastery(projected, target)
-		_stage_event.text = _crown_text[tier] + " · %d%%" % floori(100.0 * score / target)
+		_stage_event.text = _crown_text[tier] + " · %s%%" % _score_percent(score, target)
 		if tier < 3:
-			_stage_event.text += " · %d to %s" % [
-				_rules.mastery_threshold(target, tier + 1) - score, ["Bronze", "Silver", "Gold"][tier]]
+			_stage_event.text += " · %s to %s" % [
+				Score.format(Score.subtract(_rules.mastery_threshold(target, tier + 1), score)), ["Bronze", "Silver", "Gold"][tier]]
 		if projected_tier > tier:
 			_hud.tooltip_text += " · Draft reaches " + _crown_text[projected_tier]
 			_stage_event.text += " · Draft → " + ["", "Bronze", "Silver", "Gold"][projected_tier]
-	elif score >= target:
+	elif Score.compare(score, target) >= 0:
 		_stage_event.text = "✓ Target achieved"
-	elif projected >= target:
+	elif Score.compare(projected, target) >= 0:
 		_stage_event.text = "Draft reaches target"
 	else:
-		_stage_event.text = "%d points needed" % (target - score)
+		_stage_event.text = "%s points needed" % Score.format(Score.subtract(target, score))
 
 	var rank := 0
-	if not ended and session.state.phase == LexifoldRunState.Phase.PLAYING and score < target and remaining > 0:
+	if not ended and session.state.phase == LexifoldRunState.Phase.PLAYING and Score.compare(score, target) < 0 and remaining > 0:
 		rank = 2 if remaining <= URGENCY_CONFIG.critical_turns else (1 if remaining <= URGENCY_CONFIG.warning_turns else 0)
 	if rank > 0:
-		_stage_event.text = ("%s · %d points needed" % ["! Final Turn" if rank == 2 else "! Stage at Risk", target - score])
-		if can_project and projected >= target:
+		_stage_event.text = ("%s · %s points needed" % ["! Final Turn" if rank == 2 else "! Stage at Risk", Score.format(Score.subtract(target, score))])
+		if can_project and Score.compare(projected, target) >= 0:
 			_stage_event.text += " · Draft reaches target"
 	_set_urgency(rank)
-	var mood := 4 if session.state.phase == LexifoldRunState.Phase.WON else (5 if session.state.phase == LexifoldRunState.Phase.LOST else 0)
-	_mascot.react(rank, maxi(0, target - score), target > 0 and score >= target, mood)
+	_update_turns_panel()
 
 
 func _set_urgency(rank: int) -> void:
@@ -2038,7 +2412,7 @@ func _update_rack(editable: bool) -> void:
 		button.face = "?" if tile.is_blank else tile.letter
 		if tile.instance_id == session.state.hoarder_tile_id:
 			button.face += "◇"
-		button.points = tile.printed_value + tile.hoarder_bonus + tile.growth_count
+		button.points = tile.current_value()
 		button.show_value = _show_values
 		button.selected = selected
 		button.reserved = held
@@ -2073,21 +2447,22 @@ func _show_preview(ended: bool, has_draft: bool) -> void:
 		_status.text = "Practice complete"
 		if session.state.mode == LexifoldRunState.Mode.STANDARD:
 			var phase := session.state.phase
-			var target := session.run.stage_target()
-			var qualified := session.state.stage_score >= target
+			var target: Variant = session.run.stage_target()
+			var qualified := Score.compare(session.state.stage_score, target) >= 0
 			_preview_title.text = "Stage result" if phase == LexifoldRunState.Phase.STAGE_RESULT else "Run summary"
 			match phase:
 				LexifoldRunState.Phase.ABANDONED: _status.text = "Run abandoned"
+				LexifoldRunState.Phase.RETIRED: _status.text = "Run retired"
 				LexifoldRunState.Phase.WON: _status.text = "Victory"
 				LexifoldRunState.Phase.LOST: _status.text = "Defeat"
-				_: _status.text = "Target met" if qualified else "Target missed"
-			_continue_stage_button.text = "Next stage" if qualified and session.state.stage_index + 1 < session.run.stage_count() else "View result"
-			_preview.add_text("Stage %d   |   %d / %d points\n%s difficulty\n" % [
-				session.state.stage_index + 1, session.state.stage_score, target,
+				_: _status.text = "Target met" if qualified else ("Failsafe used" if session.state.stage_saved else "Target missed")
+			_continue_stage_button.text = "Next stage" if (qualified or session.state.stage_saved) and session.run.has_next_stage() else "View result"
+			_preview.add_text("Stage %d   |   %s / %s points\n%s difficulty\n" % [
+				session.state.stage_index + 1, Score.format(session.state.stage_score), Score.format(target),
 				["Easy", "Normal", "Hard"][session.state.difficulty]])
-			var difference := session.state.stage_score - target
-			_preview.add_text("%d turns used · %d point %s\n" % [
-				session.run.stage_turn(), absi(difference), "surplus" if difference >= 0 else "shortfall"])
+			var difference: Variant = Score.subtract(session.state.stage_score, target) if qualified else Score.subtract(target, session.state.stage_score)
+			_preview.add_text("%d turns used · %s point %s\n" % [
+				session.run.stage_turn(), Score.format(difference), "surplus" if qualified else "shortfall"])
 			if phase == LexifoldRunState.Phase.STAGE_RESULT:
 				var placements := 0
 				var first_turn := session.state.turn.index - session.run.stage_turn()
@@ -2098,11 +2473,11 @@ func _show_preview(ended: bool, has_draft: bool) -> void:
 		_status.modulate = MINT
 		var stats := session.summary()
 		if session.state.mode == LexifoldRunState.Mode.STANDARD:
-			_preview.add_text("Stages completed %d/%d · Longest word %s\n" % [
-				stats.stages, session.run.stage_count(),
+			_preview.add_text("Stages cleared %s · Longest word %s\n" % [
+				_stage_position(stats.stages),
 				stats.longest if not stats.longest.is_empty() else "—"])
-		_preview.add_text(("Final score %d   |   %d turns\nWords %d   |   Best move +%d\n%d cubes   |   %d Junctions   |   %d Nexuses\nSeed %d\n\nInspect the completed board anytime." % [
-			stats.score, stats.turns, stats.words, stats.best, stats.cubes, stats.junctions, stats.nexuses, stats.seed]))
+		_preview.add_text(("Final score %s   |   %d turns\nWords %d   |   Best move +%s\n%d cubes   |   %d Junctions   |   %d Nexuses\nSeed %d\n\nInspect the completed board anytime." % [
+			Score.format(stats.score), stats.turns, stats.words, Score.format(stats.best), stats.cubes, stats.junctions, stats.nexuses, stats.seed]))
 		return
 	if not session.word_error.is_empty():
 		_status.text = session.word_error
@@ -2119,8 +2494,10 @@ func _show_preview(ended: bool, has_draft: bool) -> void:
 		return
 	var result := session.preview
 	var incomplete := _only_incomplete(result)
-	_status.text = "✓ Valid · +%d" % result.total if result.valid() else \
-		("… Incomplete" if incomplete else "× Cannot confirm")
+	if result.valid():
+		_status.text = ("✓ +%s" if str(result.total).length() >= 9 else "✓ Valid · +%s") % Score.format(result.total)
+	else:
+		_status.text = "… Incomplete" if incomplete else "× Cannot confirm"
 	if not _notice.is_empty() and (_notice.begins_with("Confirm or clear") or _notice.begins_with("Keep the draft")):
 		_status.text = _notice
 	_status.modulate = MINT if result.valid() else GOLD
@@ -2150,7 +2527,7 @@ func _show_preview(ended: bool, has_draft: bool) -> void:
 			continue
 		if event.has("cell"):
 			description += " %s" % str(event.cell)
-		_preview.add_text("%s   +%d\n" % [description, event.points])
+		_preview.add_text("%s   +%s\n" % [description, Score.format(event.points)])
 	for resource in result.resource_events:
 		_preview.add_text("%s · +%d Insight\n" % [_effect_name(resource.cause), resource.amount])
 
@@ -2178,7 +2555,7 @@ func _issue(issue: LexifoldMoveEvaluation.Issue) -> String:
 				return "%s is not in the accepted word list." % issue.word.spelling
 			return "Neither reading of %s is in the accepted word list." % issue.word.spelling
 		Codes.PRIMARY_TOO_SHORT:
-			return "Build a primary word with at least %d letters." % _rules.number("primary_min_length")
+			return "Build a primary word with at least %d letters." % _rules.primary_minimum(session.state)
 		Codes.ORIGIN_REQUIRED:
 			return "The first word must include the origin."
 		Codes.ANCHOR_REQUIRED:
@@ -2256,7 +2633,9 @@ func _rack_slot_at(point: Vector2) -> int:
 	var closest := -1
 	var distance := INF
 	for index in rack_buttons.size():
-		var delta := absf(point.x - rack_buttons[index].get_global_rect().get_center().x)
+		if not rack_buttons[index].visible:
+			continue
+		var delta := point.distance_to(rack_buttons[index].get_global_rect().get_center())
 		if delta < distance:
 			closest = index
 			distance = delta
@@ -2414,7 +2793,7 @@ func _reorder(direction: int) -> void:
 
 
 func _exchange() -> void:
-	if not _can_edit() or not session.draft.placements.is_empty() or session.state.exchange_used:
+	if not _can_edit() or not session.draft.placements.is_empty() or session.run.exchanges_left() == 0:
 		return
 	for old_option in _exchange_options.get_children():
 		_exchange_options.remove_child(old_option)
@@ -2457,10 +2836,28 @@ func _apply_exchange() -> void:
 		_refresh()
 
 
-func score_tier(points: int) -> int:
+func _score_percent(score: Variant, target: Variant) -> String:
+	return Score.format(Score.divide(Score.multiply(score, 100), target)) if Score.compare(target, 0) > 0 else "0"
+
+
+func _score_meter_value(score: Variant, maximum: Variant) -> int:
+	if Score.compare(score, maximum) >= 0:
+		return 1000
+	return int(Score.divide(Score.multiply(score, 1000), maximum))
+
+
+func score_tier(points: Variant) -> int:
+	if session != null and _rules.is_infinite() and session.state.stage_index >= 8:
+		var allowance := session.run.stage_allowance()
+		var expected: Variant = Score.divide(session.run.stage_target(), allowance, true)
+		var relative: Variant = Score.divide(Score.multiply(points, 100), expected)
+		var relative_tier := 0
+		for percent in [75, 130, 220, 400]:
+			relative_tier += int(Score.compare(relative, percent) >= 0)
+		return relative_tier
 	var tier := 0
 	for threshold in _score_config.thresholds:
-		if points >= int(threshold):
+		if Score.compare(points, int(threshold)) >= 0:
 			tier += 1
 	return tier
 
@@ -2475,9 +2872,12 @@ func _set_score_tier(tier: int) -> void:
 func _update_score_effect(delta: float) -> void:
 	_score_clock += delta
 	var wave := (1.0 + sin(_score_clock * 7.0)) * 0.5 if not _reduced_motion else 0.5
-	var scale_amount := 1.0 + float(_score_config.pulse[_score_tier]) * wave if not _reduced_motion else 1.0
+	var compact := _status.text.contains("× 10")
+	var pulse := float(_score_config.pulse[_score_tier])
+	var scale_amount := 1.0 + pulse * wave * (0.45 if compact else 1.0) if not _reduced_motion else 1.0
 	_status.pivot_offset = _status.size * Vector2(0, 0.5)
-	_status.add_theme_font_size_override("font_size", int(_score_config.preview_font[_score_tier]))
+	var font_size := int(_score_config.preview_font[_score_tier])
+	_status.add_theme_font_size_override("font_size", mini(font_size, 23) if compact else font_size)
 	_status.scale = Vector2.ONE * scale_amount
 	_status.rotation = deg_to_rad(float(_score_config.sway[_score_tier]) * sin(_score_clock * 10.0)) if not _reduced_motion else 0.0
 	var glow := float(_score_config.glow[_score_tier]) * (0.65 + wave * 0.35)
@@ -2521,8 +2921,8 @@ func _confirm() -> void:
 	var placed_cells: Array[Vector3i] = []
 	for placement in session.draft.placements:
 		placed_cells.append(placement.cell)
-	var score_before := session.state.total_score
-	var stage_before := session.state.stage_score
+	var score_before: Variant = session.state.total_score
+	var stage_before: Variant = session.state.stage_score
 	_animate_from = session.plane()
 	_scoring = true
 	session.run.elapsed_turn_ms = _active_turn_ms if DisplayServer.get_name() != "headless" else -1
@@ -2534,7 +2934,7 @@ func _confirm() -> void:
 			_show_checkpoint_failure()
 		_audio.cue("invalid")
 		return
-	_notice = "%s scored +%d" % [result.primary.spelling, result.total]
+	_notice = "%s scored +%s" % [result.primary.spelling, Score.format(result.total)]
 	_flash_boons(result)
 	var cue := "confirm"
 	for event in result.score_events:
@@ -2544,10 +2944,10 @@ func _confirm() -> void:
 		if event.kind == &"junction":
 			cue = "junction"
 	_audio.cue(cue if cue != "confirm" or score_tier(result.total) < 2 else "high_score")
-	var target := session.run.stage_target()
+	var target: Variant = session.run.stage_target()
 	var mastery_tier := result.mastery
 	_target_crossed = mastery_tier > _rules.mastery(stage_before, target) if session.state.roguelike else (
-		target > 0 and stage_before < target and session.state.stage_score >= target)
+		Score.compare(target, 0) > 0 and Score.compare(stage_before, target) < 0 and Score.compare(session.state.stage_score, target) >= 0)
 	if _target_crossed:
 		if cue == "confirm":
 			_audio.cue("mastery")
@@ -2571,13 +2971,13 @@ func _confirm() -> void:
 			_: label = String(event.get("label", String(event.kind).capitalize()))
 		if not event.get("sources", []).is_empty():
 			label += " · " + ", ".join(event.sources)
-		contributions.append("  %s (included)" % label if event.kind == &"effect_detail" else "%s +%d" % [label, event.points])
+		contributions.append("  %s (included)" % label if event.kind == &"effect_detail" else "%s +%s" % [label, Score.format(event.points)])
 	for resource in result.resource_events:
 		contributions.append("%s · +%d Insight" % [_effect_name(resource.cause), resource.amount])
-	_status.text = "Awarded +%d" % result.total
+	_status.text = "Awarded +%s" % Score.format(result.total)
 	_preview.clear()
 	_preview.add_text("\n".join(contributions))
-	_score_flight.text = "%s +%d" % ["✦" if cue == "nexus" else ("◇" if cue == "junction" else ""), result.total]
+	_score_flight.text = "%s +%s" % ["✦" if cue == "nexus" else ("◇" if cue == "junction" else ""), Score.format(result.total)]
 	_score_flight.reset_size()
 	_score_flight.position = _status.get_global_rect().position
 	_score_flight.modulate.a = 1.0
@@ -2587,7 +2987,9 @@ func _confirm() -> void:
 	var duration := float(_score_config.transfer_seconds) + float(_score_config.transfer_bonus_seconds[tier])
 	_score_total.pivot_offset = _score_total.size * 0.5
 	_score_tween.tween_method(func(progress: float) -> void:
-		_score_total.text = str(score_before + roundi(float(result.total) * smoothstep(0.45, 1.0, progress)))
+		var fraction := roundi(1000 * smoothstep(0.45, 1.0, progress))
+		var displayed: Variant = Score.add(score_before, Score.divide(Score.multiply(result.total, fraction), 1000))
+		_score_total.text = Score.format(displayed)
 		_score_total.scale = Vector2.ONE * (1.0 + float(_score_config.receive_pulse) * sin(PI * smoothstep(0.45, 1.0, progress))),
 		0.0, 1.0, duration)
 	for cube in view.provisional.get_children():
@@ -2630,7 +3032,14 @@ func _show_powers() -> void:
 		for id in state.boons:
 			names.append(_effect_name(id))
 		_text(_powers_box, "Owned Boons · " + ", ".join(names), 14, INK).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for action in ["mirror", "assimilation"]:
+		if action in state.boons:
+			var target_button := _button(_powers_box, "Choose copy target…" if action == "mirror" else "Sacrifice a Boon…",
+				func() -> void: _choose_boon_target(action), _active_boon_description(action, state.boon_level(action)))
+			target_button.disabled = session.run.boon_targets(action).is_empty() or not session.draft.placements.is_empty()
 	_text(_powers_box, "Blessings", 18, INK)
+	if _guidance_status == "pending":
+		_text(_powers_box, "Insight pays for Blessings. Revelation shows a legal move for you to inspect or adopt.", 14, DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for id: String in _rules.roguelike.blessings.keys():
 		if id == "revelation" and not state.solver_rules:
 			continue
@@ -2639,6 +3048,8 @@ func _show_powers() -> void:
 			status = "Confirm or clear your draft"
 		var title := "%s %s · %d Insight\n%s" % [_effect_icon(id), _effect_name(id), session.run.blessing_cost(id),
 			_rules.roguelike.blessings[id][1]]
+		if Economy.revised(state.economy) and id in ["revelation", "amplification"]:
+			title += "\nEach successful use adds 1 Insight to future base cost."
 		if id == "amplification" and "amplification" in state.used_blessings:
 			status = "Armed for this turn"
 		var button := _button(_powers_box, title if status.is_empty() else title + " · " + status,
@@ -2652,6 +3063,30 @@ func _show_powers() -> void:
 		button.custom_minimum_size.y = 62
 		button.disabled = not status.is_empty()
 	_powers_dialog.popup_centered(Vector2i(565, 498))
+
+
+func _choose_boon_target(action: String) -> void:
+	var targets := session.run.boon_targets(action)
+	if targets.is_empty() or not session.draft.placements.is_empty():
+		return
+	var revision := session.state.revision
+	_powers_dialog.hide()
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Mirror" if action == "mirror" else "Assimilation"
+	dialog.dialog_text = "Choose an owned scoring effect to copy." if action == "mirror" else \
+		"Choose a Boon to lose permanently. Its bonus and levels will be replaced by a persistent multiplier."
+	dialog.ok_button_text = "Copy effect" if action == "mirror" else "Sacrifice permanently"
+	add_child(dialog)
+	var picker := OptionButton.new()
+	for id in targets:
+		picker.add_item(_effect_name(id))
+	dialog.add_child(picker)
+	dialog.confirmed.connect(func() -> void:
+		if session != null and session.target_boon(action, targets[picker.selected], revision):
+			_refresh()
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(470, 180))
 
 
 func _target_blessing(id: String) -> void:
@@ -2753,6 +3188,7 @@ func _request_pass() -> void:
 
 func _open_pause() -> void:
 	_finish_scoring()
+	_abandon_button.text = "Retire from Infinite run…" if _rules.is_infinite() else "Abandon run…"
 	_abandon_button.visible = session != null and session.state.mode == LexifoldRunState.Mode.STANDARD and \
 		session.state.phase in [LexifoldRunState.Phase.PLAYING, LexifoldRunState.Phase.STAGE_RESULT]
 	if _game_page.visible and not _modal.visible and not _assign.visible:
@@ -2868,8 +3304,6 @@ func _notification(what: int) -> void:
 
 
 func _touch_source(point: Vector2) -> Dictionary:
-	if _mascot.is_visible_in_tree() and _mascot.get_global_rect().has_point(point):
-		return {}
 	for button in rack_buttons:
 		if not button.disabled and button.tile_id != 0 and button.get_global_rect().has_point(point):
 			return {"lexifold_tile": button.tile_id}
@@ -2980,6 +3414,7 @@ func _touch_drag(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	var previous_device := input_device
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and _display_preferences.supported():
 		_set_fullscreen(not _display_preferences.fullscreen())
 		get_viewport().set_input_as_handled()
@@ -3000,6 +3435,8 @@ func _input(event: InputEvent) -> void:
 		if input_device == "controller":
 			_focus_zone = 0
 		input_device = "touch"
+	if input_device != previous_device:
+		_update_guidance()
 	if _game_page == null or not _game_page.visible or _settings_dialog.visible or _credits_dialog.visible:
 		return
 	if _progress_overlay.visible or _powers_dialog.visible or _assign.visible or _modal.visible or _exchange_dialog.visible or _inspect.visible:
@@ -3062,7 +3499,7 @@ func _input(event: InputEvent) -> void:
 
 func _key(event: InputEventKey) -> bool:
 	var key := event.keycode
-	if key >= KEY_1 and key < KEY_1 + rack_buttons.size():
+	if key >= KEY_1 and key < KEY_1 + session.rack_order.size():
 		dispatch(Action.SELECT_TILE, key - KEY_1)
 		return true
 	if key >= KEY_A and key <= KEY_Z and not event.ctrl_pressed:
@@ -3182,6 +3619,9 @@ func _update_run_clock() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_turns_panel()
+	_layout_guidance()
+
 	_update_run_clock()
 	if _title_view != null and _title_view.visible and not _reduced_motion and not _suspended:
 		_title_view.orbit(Vector2(5.0 * delta, 0))

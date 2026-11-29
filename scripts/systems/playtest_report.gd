@@ -14,7 +14,7 @@ static func build_info() -> Dictionary:
 
 
 static func collect(session: LexifoldPlaySession, solver: Dictionary) -> Dictionary:
-	var report := {"schema": 1, "timestamp_utc": Time.get_datetime_string_from_system(true) + "Z",
+	var report := {"schema": 2, "timestamp_utc": Time.get_datetime_string_from_system(true) + "Z",
 		"build": build_info(), "platform": {"os": OS.get_name(), "version": OS.get_version(),
 		"engine": Engine.get_version_info().string}, "technical_errors": []}
 	if session == null:
@@ -24,10 +24,11 @@ static func collect(session: LexifoldPlaySession, solver: Dictionary) -> Diction
 	var identity := "%s|%s|%s|%s|%s|%s" % [state.seed, state.difficulty, state.mode,
 		content.stage_hash, content.draw_policy.hash, content.roguelike_hash]
 	var scores := []
-	var best := 0
+	var best: Variant = 0
 	for record in state.score_history:
 		scores.append(record.points)
-		best = maxi(best, record.points)
+		if LexifoldScoreNumber.compare(record.points, best) > 0:
+			best = record.points
 	report.run = {"id": identity.sha256_text().substr(0, 20), "seed": str(state.seed),
 		"difficulty": LexifoldRunState.Difficulty.keys()[state.difficulty + 1],
 		"mode": LexifoldRunState.Mode.keys()[state.mode], "configuration": content.run_format,
@@ -54,9 +55,25 @@ static func collect(session: LexifoldPlaySession, solver: Dictionary) -> Diction
 				row.cause = detail.cause
 				row.amount = detail.amount
 				row.balance = detail.balance
+			"reward_offer":
+				row.reason = detail.get("reason", "legacy_unspecified")
+				row.choices = []
+				for offer: Dictionary in detail.get("choices", []):
+					var choice := {"id": offer.id, "kind": offer.kind,
+						"category": offer.get("category", ""), "rarity": offer.get("rarity", ""),
+						"level": offer.get("level", 1)}
+					if offer.has("consonant"):
+						choice.consonant = offer.consonant
+					row.choices.append(choice)
+				if detail.has("pools"):
+					row.pools = detail.pools.duplicate(true)
+			"shop_purchase":
+				row.item = detail.item
+				row.cost = detail.cost
 			"reward_chosen":
 				row.id = detail.id
 				row.kind = detail.kind
+				row.level = detail.get("level", 1)
 			"stage_result":
 				row.score = event.stage_score
 				row.target = detail.target

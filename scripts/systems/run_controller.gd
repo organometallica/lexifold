@@ -1,6 +1,7 @@
 class_name LexifoldRunController
 extends RefCounted
 
+const Score := preload("res://scripts/core/score_number.gd")
 const Phase := LexifoldRunState.Phase
 const Mode := LexifoldRunState.Mode
 const Difficulty := LexifoldRunState.Difficulty
@@ -24,14 +25,14 @@ func _init(state: LexifoldRunState, rules: LexifoldRulesContent, lexicon: Lexifo
 
 static func start(seed_value: int, rules: LexifoldRulesContent, lexicon: LexifoldLexicon,
 		mode: LexifoldRunState.Mode = Mode.STANDARD,
-		difficulty: LexifoldRunState.Difficulty = Difficulty.LEGACY, roguelike := true, solver_rules := true, xp_enabled := false) -> LexifoldRunController:
+		difficulty: LexifoldRunState.Difficulty = Difficulty.LEGACY, roguelike := true, solver_rules := true, xp_enabled := false, revised := false, run_id := "") -> LexifoldRunController:
 	var state := LexifoldRunState.new(seed_value)
 	state.mode = mode
 	state.difficulty = difficulty if mode == Mode.STANDARD else Difficulty.LEGACY
 	state.roguelike = roguelike and state.difficulty != Difficulty.LEGACY
 	state.solver_rules = state.roguelike and solver_rules
 	if xp_enabled and state.roguelike:
-		state.economy = Economy.initial()
+		state.economy = Economy.initial(revised, run_id)
 	if state.roguelike:
 		state.insight = int(rules.roguelike.start)
 		state.insight_capacity = int(rules.roguelike.capacity)
@@ -43,7 +44,7 @@ static func start(seed_value: int, rules: LexifoldRulesContent, lexicon: Lexifol
 			controller._append_tile(recipe)
 	else:
 		controller._replenish()
-		controller._record(&"start", 1, {"seed": seed_value, "difficulty": int(difficulty), "stages": rules.stages.duplicate(true)})
+		controller._record(&"start", 1, {"seed": seed_value, "difficulty": int(difficulty), "stages": rules.stages.duplicate(true), "format": rules.run_format})
 	return controller
 
 
@@ -62,7 +63,10 @@ func save_bytes() -> PackedByteArray:
 
 
 func write_checkpoint(path: String) -> int:
-	return _write_bytes(path, save_bytes())
+	var data := save_bytes()
+	if data.size() > LexifoldRunCodec.MAX_BYTES:
+		return ERR_OUT_OF_MEMORY
+	return _write_bytes(path, data)
 
 
 static func _write_bytes(path: String, bytes: PackedByteArray) -> int:
@@ -152,6 +156,14 @@ func confirm(draft: LexifoldPlacementDraft, expected_revision: int) -> LexifoldM
 		_state.board.tile_at(cell).milestone_mask = evaluation.milestone_masks[cell]
 	for cell in evaluation.growth_cells:
 		_state.board.tile_at(cell).growth_count = evaluation.growth_cells[cell]
+	for cell in evaluation.hardened_cells:
+		_state.board.tile_at(cell).hardening = evaluation.hardened_cells[cell]
+	for id in evaluation.boon_updates:
+		_state.boon_state[id] = evaluation.boon_updates[id]
+	if _rules.is_infinite():
+		_state.ascension_placements += 1
+		_state.previous_stage = _state.stage_index
+		_state.previous_length = evaluation.primary.cells().size()
 	for event in evaluation.resource_events:
 		if event.cause == "nexus_scholar":
 			_state.nexus_insight_used = true
@@ -159,9 +171,11 @@ func confirm(draft: LexifoldPlacementDraft, expected_revision: int) -> LexifoldM
 	for index in range(_state.rack.tiles.size() - 1, -1, -1):
 		if consumed.has(_state.rack.tiles[index].instance_id):
 			_state.rack.tiles.remove_at(index)
+	if _rules.is_infinite():
+		_apply_ascension_placement(evaluation)
 	_replenish()
-	_state.stage_score += evaluation.total
-	_state.total_score += evaluation.total
+	_state.stage_score = LexifoldScoreNumber.add(_state.stage_score, evaluation.total)
+	_state.total_score = LexifoldScoreNumber.add(_state.total_score, evaluation.total)
 	_state.score_history.append({"turn": _state.turn.index, "points": evaluation.total,
 		"events": evaluation.score_events.duplicate(true)})
 	_state.turn.last_anchor = Vector3i.ZERO
@@ -212,15 +226,28 @@ func pass_turn(expected_revision: int) -> bool:
 	return _publish(before)
 
 
+func exchanges_left() -> int:
+	if not _rules.is_infinite():
+		return int(not _state.exchange_used)
+	return maxi(0, 1 + int("second_chance" in _state.boons) - _state.stage_exchanges)
+
+
 func exchange(ids: Array[int], expected_revision: int) -> bool:
-	if not _can_act(expected_revision) or _state.exchange_used or ids.is_empty() or \
-			ids.size() > _rules.number("rack_size"):
+	if not _can_act(expected_revision) or exchanges_left() <= 0 or ids.is_empty() or \
+			ids.size() > _state.rack.tiles.size():
 		return false
 	if not _valid_ids(ids):
 		return false
 	var before := _before_autosave()
+	if _rules.is_infinite():
+		if _state.stage_exchanges == 0 and "recycling_contract" in _state.boons:
+			for id in ids:
+				if _state.rack.tile_by_id(id).printed_value >= 5:
+					_grant_xp("recycling_contract", _boon_value("recycling_contract"))
+					break
+		_state.stage_exchanges += 1
 	_replace_tiles(ids, &"exchange")
-	if _state.roguelike and "reserve_rack" in _state.boons and ids.size() >= _rules.effect("reserve_min"):
+	if (not _rules.is_infinite() or _state.stage_exchanges == 1) and _state.roguelike and "reserve_rack" in _state.boons and ids.size() >= _rules.effect("reserve_min"):
 		_change_insight("reserve_rack", _rules.effect("reserve_gain"))
 	_state.exchange_used = true
 	_state.revelation.clear()
@@ -238,6 +265,8 @@ func _valid_ids(ids: Array[int]) -> bool:
 
 
 func _replace_tiles(ids: Array[int], action: StringName) -> void:
+	if _rules.is_infinite():
+		_state.ascension_exchanges += 1
 	var first_draw := _state.next_tile_id
 	var returned: Array[String] = []
 	for tile in _state.rack.tiles:
@@ -257,6 +286,8 @@ func blessing_cost(id: String) -> int:
 	if not _state.roguelike or not _rules.roguelike.blessings.has(id) or (id == "revelation" and not _state.solver_rules):
 		return 0
 	var cost := int(_rules.roguelike.blessings[id][0])
+	if Economy.revised(_state.economy) and id in ["revelation", "amplification"]:
+		cost += int(_state.economy[id + "_uses"]) * int(Economy.config.revision_2.blessing_escalation)
 	if id == "renewal" and "steward" in _state.boons:
 		cost -= _rules.effect("steward_discount")
 	if not _rules.expansion.is_empty() and not _state.stage_blessing_used and "providence" in _state.boons:
@@ -270,6 +301,8 @@ func blessing_status(id: String) -> String:
 		return "Unavailable"
 	if id in _state.used_blessings:
 		return "Already used this turn"
+	if _state.insight_capacity < cost:
+		return "Cost exceeds maximum Insight"
 	if _state.insight < cost:
 		return "Insufficient Insight"
 	return ""
@@ -296,6 +329,8 @@ func activate_blessing(id: String, expected_revision: int, ids: Array[int] = [],
 				return false
 	var before := _before_autosave()
 	_change_insight(id, -blessing_cost(id))
+	if id == "amplification" and Economy.revised(_state.economy):
+		_state.economy.amplification_uses += 1
 	_state.used_blessings.append(id)
 	_state.stage_blessing_used = true
 	_state.revelation.clear()
@@ -328,6 +363,8 @@ func reveal(draft: LexifoldPlacementDraft, expected_revision: int) -> bool:
 		return false
 	var before := _before_autosave()
 	_change_insight("revelation", -blessing_cost("revelation"))
+	if Economy.revised(_state.economy):
+		_state.economy.revelation_uses += 1
 	_state.used_blessings.append("revelation")
 	_state.stage_blessing_used = true
 	_state.revelation = {"axis": int(draft.axis), "slice": draft.slice, "sign": evaluation.primary.reading_sign,
@@ -362,10 +399,10 @@ static func _effect_receipts(evaluation: LexifoldMoveEvaluation) -> Array[Dictio
 	for event in evaluation.score_events:
 		if event.has("label") or not event.get("sources", []).is_empty() or event.get("internal_adjustment", 0) > 0:
 			receipts.append({"kind": event.kind, "label": event.get("label", ""),
-				"points": event.points, "sources": event.get("sources", []),
+				"points": event.points, "sources": event.get("sources", [event.source] if event.has("source") else []),
 				"immaturity_bonus": event.get("internal_adjustment", 0),
 				"phase_delta": event.get("phase_delta", event.points if event.kind == &"modifier" else 0),
-				"source_deltas": event.get("source_deltas", {})})
+				"source_deltas": event.get("source_deltas", {}), "copied": event.get("copied", "")})
 	return receipts
 
 
@@ -461,7 +498,7 @@ func _draw_rarity(pool: Array) -> String:
 
 
 func _offer_rarity(id: String) -> String:
-	var rarity := _rules.boon_rarity(id)
+	var rarity := "rare" if id == "monogram" else _rules.boon_rarity(id)
 	return "common" if rarity.is_empty() else rarity
 
 
@@ -473,18 +510,38 @@ func _economy_candidates(category: String) -> Array:
 				pool = _rules.roguelike.enchantments.keys()
 				break
 	else:
-		for id in _rules.roguelike.boons.keys():
-			if id in _rules.reward_exclusions or (id in Economy.config.rack_boons) != (category == "rack"):
+		var ids: Array = _rules.roguelike.boons.keys()
+		if Economy.revised(_state.economy) and not _rules.expansion.is_empty():
+			ids.append("monogram")
+		for id in ids:
+			if id in _rules.reward_exclusions or id in LexifoldRulesContent.ASCENSION_FALLBACKS.values() or _rules.boon_category(id) != category:
 				continue
 			if id not in _state.boons or _state.boon_level(id) < _rules.boon_level_cap(id):
 				pool.append(id)
 	for offer in _state.pending_offers:
 		pool.erase(offer.id)
+	if pool.is_empty() and _rules.is_infinite() and LexifoldRulesContent.ASCENSION_FALLBACKS.has(category):
+		var fallback: String = LexifoldRulesContent.ASCENSION_FALLBACKS[category]
+		if _rules.roguelike.boons.has(fallback) and _state.boon_level(fallback) < _rules.boon_level_cap(fallback) and not _state.pending_offers.any(func(offer: Dictionary) -> bool: return offer.id == fallback):
+			pool.append(fallback)
 	pool.sort()
 	return pool
 
 
-func _append_economy_offer(preferred: String) -> bool:
+func _reward_pool_summary(category: String, pool: Array, preferred: String) -> Dictionary:
+	var counts := {"common": 0, "uncommon": 0, "rare": 0}
+	for id: String in pool:
+		counts[_offer_rarity(id) if category != "enchantment" else "common"] += 1
+	var weights := Economy.weights(_state.economy.award) if category != "enchantment" else {"common": 1}
+	var effective := {}
+	for rarity in counts:
+		if counts[rarity] > 0:
+			effective[rarity] = weights[rarity]
+	return {"requested": preferred, "category": category, "eligible": pool.size(),
+		"rarity_counts": counts, "weights": effective}
+
+
+func _append_economy_offer(preferred: String, audit: Array = []) -> bool:
 	var order := [preferred, "placement", "rack"]
 	if preferred == "enchantment":
 		order = ["enchantment", "placement", "rack"]
@@ -492,6 +549,7 @@ func _append_economy_offer(preferred: String) -> bool:
 		var pool := _economy_candidates(category)
 		if pool.is_empty():
 			continue
+		audit.append(_reward_pool_summary(category, pool, preferred))
 		var id: String = pool[_state.reward_rng.below(pool.size())] if category == "enchantment" else _draw_rarity(pool)
 		var kind := "enchantment" if category == "enchantment" else ("upgrade" if id in _state.boons else "boon")
 		var targets: Array[int] = []
@@ -499,20 +557,25 @@ func _append_economy_offer(preferred: String) -> bool:
 			for tile in _state.rack.tiles:
 				if not tile.is_blank and tile.enchantment_id.is_empty():
 					targets.append(tile.instance_id)
-		_state.pending_offers.append({"kind": kind, "category": category, "id": id,
+		var offer := {"kind": kind, "category": category, "id": id,
 			"rarity": "" if kind == "enchantment" else _offer_rarity(id), "targets": targets,
-			"level": _state.boon_level(id) + 1 if kind == "upgrade" else 1})
+			"level": _state.boon_level(id) + 1 if kind == "upgrade" else 1}
+		if id == "monogram":
+			var consonants: String = Economy.config.revision_2.consonants
+			offer.consonant = _state.economy.monogram if kind == "upgrade" else consonants[_state.reward_rng.below(consonants.length())]
+		_state.pending_offers.append(offer)
 		return true
 	return false
 
 
-func _seal_economy_offers() -> void:
+func _seal_economy_offers(reason := "stage") -> void:
 	_state.pending_offers.clear()
+	var audit: Array = []
 	for category in ["placement", "rack", "enchantment"]:
-		_append_economy_offer(category)
+		_append_economy_offer(category, audit)
 	for index in _state.economy.slots:
-		_append_economy_offer("placement" if index % 2 == 0 else "rack")
-	_record(&"reward_offer", -1, {"choices": _state.pending_offers.duplicate(true)})
+		_append_economy_offer("placement" if index % 2 == 0 else "rack", audit)
+	_record(&"reward_offer", -1, {"reason": reason, "choices": _state.pending_offers.duplicate(true), "pools": audit})
 
 
 func buy_exchange_item(item: String, expected_revision: int) -> bool:
@@ -520,9 +583,9 @@ func buy_exchange_item(item: String, expected_revision: int) -> bool:
 	if _state.phase != Phase.REWARD or _state.revision != expected_revision or economy.is_empty():
 		return false
 	var cost := Economy.price(economy, item)
-	if cost < 0 or cost > economy.earned - economy.spent:
+	if cost < 0 or Score.compare(cost, Economy.balance(economy)) > 0:
 		return false
-	if item == "slots" and _economy_candidates("placement").is_empty() and _economy_candidates("rack").is_empty():
+	if item == "slots" and not economy.get("reward_locked", false) and _economy_candidates("placement").is_empty() and _economy_candidates("rack").is_empty():
 		return false
 	var before := _before_autosave()
 	match item:
@@ -532,11 +595,14 @@ func buy_exchange_item(item: String, expected_revision: int) -> bool:
 				recipe = economy.letter
 			elif item == "catalyst_pack":
 				recipe = LexifoldTileBag.CATALYST_PREFIX + economy.catalyst
-			for index in int(Economy.config[item][1]):
-				_state.bag.remaining_recipes.append(recipe)
+			_add_recipes(recipe, int(Economy.config[item][1]))
 			economy.sold.append(item)
 		"slots":
-			_append_economy_offer("placement" if economy.slots % 2 == 0 else "rack")
+			if not economy.get("reward_locked", false):
+				var audit: Array = []
+				_append_economy_offer("placement" if economy.slots % 2 == 0 else "rack", audit)
+				_record(&"reward_offer", -1, {"reason": "added_slot",
+					"choices": _state.pending_offers.duplicate(true), "pools": audit})
 			economy.slots += 1
 		"amplifier":
 			economy.amplifier += 1
@@ -545,8 +611,12 @@ func buy_exchange_item(item: String, expected_revision: int) -> bool:
 			_state.insight_capacity += 1
 		"reroll":
 			economy.rerolls += 1
-			_seal_economy_offers()
-	economy.spent += cost
+			if _rules.is_infinite():
+				_state.paid_rerolls += 1
+			_seal_economy_offers("reroll")
+	if Economy.revised(economy) and Economy.is_permanent(item):
+		economy.upgrade_this_stage = item
+	economy.spent = Score.add(economy.spent, cost)
 	_record(&"shop_purchase", -1, {"item": item, "cost": cost})
 	_state.revision += 1
 	return _publish(before)
@@ -570,6 +640,14 @@ func choose_reward(index: int, tile_id: int, expected_revision: int) -> bool:
 	var before := _before_autosave()
 	if offer.kind == "boon":
 		_state.boons.append(offer.id)
+		if offer.id in ["burnout", "expansion_tank"]:
+			_state.boon_state[offer.id] = {"stage": _state.stage_index}
+		elif offer.id == "fragile_focus":
+			_state.boon_state[offer.id] = {"exchanges": _state.ascension_exchanges}
+		elif offer.id == "market_analyst":
+			_state.boon_state[offer.id] = {"rerolls": _state.paid_rerolls}
+		if offer.id == "monogram":
+			_state.economy.monogram = offer.consonant
 		if offer.id == "deep_reserves":
 			_state.insight_capacity += _rules.boon_value(offer.id, 1)
 			_record(&"capacity", -1, {"cause": offer.id, "capacity": _state.insight_capacity})
@@ -578,6 +656,19 @@ func choose_reward(index: int, tile_id: int, expected_revision: int) -> bool:
 	else:
 		tile.enchantment_id = StringName(offer.id)
 	_record(&"reward_chosen", -1, {"kind": offer.kind, "id": offer.id, "tile": tile_id, "level": offer.get("level", 1)} if not _rules.expansion.is_empty() else {"kind": offer.kind, "id": offer.id, "tile": tile_id})
+	if Economy.revised(_state.economy):
+		_state.economy.reward_locked = true
+		_state.pending_offers.clear()
+	else:
+		_enter_next_stage()
+	_state.revision += 1
+	return _publish(before)
+
+
+func start_next_stage(expected_revision: int) -> bool:
+	if expected_revision != _state.revision or _state.phase != Phase.REWARD or not _state.economy.get("reward_locked", false):
+		return false
+	var before := _before_autosave()
 	_enter_next_stage()
 	_state.revision += 1
 	return _publish(before)
@@ -585,10 +676,11 @@ func choose_reward(index: int, tile_id: int, expected_revision: int) -> bool:
 
 func abandon(expected_revision: int) -> bool:
 	if expected_revision != _state.revision or _state.difficulty == Difficulty.LEGACY or \
-			_state.phase not in [Phase.PLAYING, Phase.STAGE_RESULT]:
+			_state.phase not in [Phase.PLAYING, Phase.STAGE_RESULT, Phase.REWARD] or \
+			(_state.phase == Phase.REWARD and not _rules.is_infinite()):
 		return false
 	var before := _before_autosave()
-	_state.phase = Phase.ABANDONED
+	_state.phase = Phase.RETIRED if _rules.is_infinite() else Phase.ABANDONED
 	_state.used_blessings.clear()
 	_state.revelation.clear()
 	_state.turn.has_plane_override = false
@@ -599,15 +691,21 @@ func abandon(expected_revision: int) -> bool:
 	return _publish(before)
 
 
-func stage_target() -> int:
+func stage_target() -> Variant:
 	if _state.mode != Mode.STANDARD:
 		return 0
 	if _state.difficulty != Difficulty.LEGACY:
-		return int(_rules.stages[_state.stage_index].target)
+		return _rules.stage_target(_state.stage_index, _state.difficulty)
 	return int(_rules.values["stage_targets"][_state.stage_index])
 
 
+func has_next_stage() -> bool:
+	return _rules.is_infinite() or _state.stage_index + 1 < stage_count()
+
+
 func stage_count() -> int:
+	if _rules.is_infinite():
+		return 0
 	return _rules.stages.size() if _state.difficulty != Difficulty.LEGACY else _rules.values.stage_targets.size()
 
 
@@ -618,7 +716,7 @@ func stage_turn() -> int:
 
 
 func stage_allowance() -> int:
-	return int(_rules.stages[_state.stage_index].turns) if _state.difficulty != Difficulty.LEGACY else _rules.number("turns_per_stage")
+	return _rules.stage_allowance(_state.stage_index) if _state.difficulty != Difficulty.LEGACY else _rules.number("turns_per_stage")
 
 
 func _record(action: StringName, first_draw := -1, detail: Dictionary = {}) -> void:
@@ -630,6 +728,10 @@ func _record(action: StringName, first_draw := -1, detail: Dictionary = {}) -> v
 		rack.append(tile.letter)
 		if first_draw > 0 and tile.instance_id >= first_draw:
 			draws.append({"id": tile.instance_id, "face": tile.letter})
+	if _rules.is_infinite() and action == &"blessing":
+		var id: String = detail.get("id", "")
+		if not id.is_empty() and id not in _state.stage_used_blessings:
+			_state.stage_used_blessings.append(id)
 	_state.diagnostics.append({"action": action, "turn": _state.turn.index,
 		"stage": _state.stage_index, "stage_score": _state.stage_score, "rack": rack,
 		"draws": draws, "bag_cycle": _state.bag.cycle, "detail": detail})
@@ -639,8 +741,8 @@ func advance_stage_result(expected_revision: int) -> bool:
 	if expected_revision != _state.revision or _state.phase != Phase.STAGE_RESULT:
 		return false
 	var before := _before_autosave()
-	var final_stage: bool = _state.stage_index == stage_count() - 1
-	if _state.mode == Mode.STANDARD and _state.stage_score < stage_target():
+	var final_stage := not has_next_stage()
+	if _state.mode == Mode.STANDARD and not _state.stage_saved and Score.compare(_state.stage_score, stage_target()) < 0:
 		_state.phase = Phase.LOST
 	elif (_state.mode == Mode.STANDARD and final_stage) or \
 			(_state.mode == Mode.PRACTICE and _state.turn.index >= _rules.number("practice_turn_cap")):
@@ -675,7 +777,17 @@ func _enter_next_stage() -> void:
 	_state.nexus_insight_used = false
 	_state.stage_blessing_used = false
 	_state.exchange_used = false
+	_state.stage_exchanges = 0
+	_state.stage_used_blessings.clear()
+	_state.stage_saved = false
 	_state.phase = Phase.PLAYING
+	if _rules.is_infinite():
+		if "cultivation" in _state.boons and not String(_state.economy.get("monogram", "")).is_empty():
+			_add_recipes(_state.economy.monogram, _boon_value("cultivation"))
+		var featured := String(_state.economy.get("catalyst", ""))
+		if "commission" in _state.boons and not featured.is_empty():
+			_add_recipes(LexifoldTileBag.CATALYST_PREFIX + featured, 1)
+		_replenish()
 
 
 func _can_act(expected_revision: int) -> bool:
@@ -692,7 +804,7 @@ func _append_tile(recipe: String) -> void:
 
 
 func _replenish() -> void:
-	while _state.rack.tiles.size() < _rules.number("rack_size"):
+	while _state.rack.tiles.size() < _rules.rack_capacity(_state):
 		var recipe := _state.bag.draw(_rules, _state.draw_rng) if _state.difficulty == Difficulty.LEGACY else \
 			_state.bag.draw_standard(_rules, _state.draw_rng, _state.rack, _state.difficulty, _state.stage_index)
 		_append_tile(recipe)
@@ -718,24 +830,115 @@ func _finish_turn() -> void:
 	_state.override_slice = 0
 	if _state.mode != Mode.TUTORIAL and stage_turn() >= stage_allowance():
 		_state.phase = Phase.STAGE_RESULT
-		var qualified := _state.stage_score >= stage_target()
+		var target: Variant = stage_target()
+		var qualified := Score.compare(_state.stage_score, target) >= 0
+		if not qualified and _rules.is_infinite() and not _state.failsafe_spent and "failsafe" in _state.boons:
+			var threshold: Variant = Score.divide(Score.multiply(target, _boon_value("failsafe")), 100, true)
+			if Score.compare(_state.stage_score, threshold) >= 0:
+				_state.failsafe_spent = true
+				_state.stage_saved = true
+				_record(&"failsafe", -1, {"target": target})
+		var survived := qualified or _state.stage_saved
 		if not _state.economy.is_empty():
-			var xp := Economy.award(_state.stage_score, stage_target()) if qualified else 0
+			var xp: Variant = Economy.award(_state.stage_score, target) if qualified else 0
+			if qualified and _rules.is_infinite():
+				_award_ascension_stage_xp()
 			_state.economy.award = xp
-			_state.economy.earned += mini(xp, 9223372036854775807 - _state.economy.earned)
-			if qualified and _state.stage_index < stage_count() - 1:
+			_state.economy.earned = Score.add(_state.economy.earned, xp)
+			if survived and has_next_stage():
 				var shop_rng := LexifoldStableRng.new(_state.seed, 100 + _state.stage_index)
 				_state.economy.letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[shop_rng.below(26)]
 				_state.economy.catalyst = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[shop_rng.below(26)]
 				_state.economy.sold.clear()
 				_state.economy.rerolls = 0
+				if Economy.revised(_state.economy):
+					_state.economy.upgrade_this_stage = ""
+					_state.economy.reward_locked = false
 		var held := _state.rack.tile_by_id(_state.hoarder_tile_id)
 		if qualified and held != null:
 			held.hoarder_bonus = mini(HOARDER_CAP, held.hoarder_bonus + HOARDER_APPRECIATION)
-		_record(&"stage_result", -1, {"target": stage_target(), "qualified": qualified,
+		_record(&"stage_result", -1, {"target": target, "qualified": qualified, "saved": _state.stage_saved,
 			"mastery": _rules.mastery(_state.stage_score, stage_target())})
-		if _state.roguelike and qualified and _state.stage_index < stage_count() - 1:
-			var recover := _rules.stage_insight_recovery(_state.insight, _state.boons)
-			_state.stage_recovery = _change_insight("stage_recovery", recover)
+		if _state.roguelike and survived and has_next_stage():
+			if qualified:
+				var recover := _rules.stage_insight_recovery(_state.insight, _state.boons)
+				_state.stage_recovery = _change_insight("stage_recovery", recover)
 			_seal_offers()
 	_state.revision += 1
+
+
+func boon_targets(action: String) -> Array[String]:
+	var targets: Array[String] = []
+	if not _rules.is_infinite() or action not in ["mirror", "assimilation"] or action not in _state.boons:
+		return targets
+	if action == "assimilation" and _state.boon_state.get(action, {}).get("last_stage", -1) == _state.stage_index:
+		return targets
+	var mirrored := String(_state.boon_state.get("mirror", {}).get("target", ""))
+	for id in _state.boons:
+		if _rules.eligible_copy(id) and (action != "assimilation" or id != mirrored):
+			targets.append(id)
+	return targets
+
+
+func target_boon(action: String, target: String, expected_revision: int) -> bool:
+	if not _can_act(expected_revision) or target not in boon_targets(action):
+		return false
+	if action == "mirror" and _state.boon_state.get(action, {}).get("target", "") == target:
+		return false
+	var before := _before_autosave()
+	if action == "mirror":
+		_state.boon_state.mirror = {"target": target}
+	else:
+		_state.boons.erase(target)
+		_state.boon_levels.erase(target)
+		_state.boon_state.erase(target)
+		var factor: Variant = _state.boon_state.get(action, {}).get("factor", LexifoldAscensionEffects.FACTOR_SCALE)
+		factor = Score.divide(Score.multiply(factor, 100 + _boon_value(action)), 100)
+		_state.boon_state.assimilation = {"factor": factor, "last_stage": _state.stage_index}
+	_record(&"boon_target", -1, {"action": action, "target": target})
+	_state.revision += 1
+	return _publish(before)
+
+
+func _boon_value(id: String) -> int:
+	return _rules.boon_value(id, _state.boon_level(id))
+
+
+func _add_recipes(recipe: String, count: int) -> void:
+	for index in count:
+		_state.bag.remaining_recipes.append(recipe)
+	if _rules.is_infinite():
+		_state.generated_recipes += count
+
+
+func _grant_xp(source: String, amount: Variant) -> void:
+	if _state.economy.is_empty() or Score.compare(amount, 0) <= 0:
+		return
+	_state.economy.earned = Score.add(_state.economy.earned, amount)
+	_record(&"boon_xp", -1, {"source": source, "amount": amount})
+
+
+func _apply_ascension_placement(result: LexifoldMoveEvaluation) -> void:
+	if "replicator" in _state.boons and result.new_tiles.size() == 1:
+		var tile: LexifoldTile = result.new_tiles.values()[0]
+		if not tile.is_blank and _state.boon_state.get("replicator", {}).get("last_stage", -1) != _state.stage_index:
+			_state.boon_state.replicator = {"last_stage": _state.stage_index}
+			_add_recipes(tile.letter, _boon_value("replicator"))
+			_record(&"tile_generation", -1, {"source": "replicator", "letter": tile.letter, "count": _boon_value("replicator")})
+	if "prospector" in _state.boons:
+		for tile: LexifoldTile in result.new_tiles.values():
+			if not tile.is_blank and tile.letter in "JQXZ":
+				_grant_xp("prospector", _boon_value("prospector"))
+				break
+
+
+func _award_ascension_stage_xp() -> void:
+	if "compound_interest" in _state.boons:
+		var amount: Variant = Score.divide(Score.multiply(Economy.balance(_state.economy), _boon_value("compound_interest")), 100)
+		_grant_xp("compound_interest", 35 if Score.compare(amount, 35) > 0 else amount)
+	if "rainy_day" in _state.boons and not _state.exchange_used:
+		_grant_xp("rainy_day", _boon_value("rainy_day"))
+	if "dividend" in _state.boons:
+		_grant_xp("dividend", _boon_value("dividend"))
+	if "versatility" in _state.boons:
+		_grant_xp("versatility", _boon_value("versatility") * _state.stage_used_blessings.size())

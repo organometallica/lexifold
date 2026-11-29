@@ -390,3 +390,33 @@ Paired solver probe: seeds 10000 and 10001 on Easy, Normal and Hard per format; 
 Player ZIP: builds/distribution/0.1.0-alpha.4/Lexifold-0.1.0-alpha.4-Windows-x64.zip (41,427,310 bytes).
 ZIP SHA-256: 589C968C5D1F59CE761404227274480EDFE53D43A22253556282552909839182.
 Git base 1dece04976605e5107fb9702871af08dc8c0f8ee. Private source snapshot identity b902c7b63e26549fe6226750a7e23dd63db157950231e40f533400d7f20e586c. Previous packages preserved. No upload or M6 work.
+
+### M5.8 alpha.5 Windows playtest
+
+Revised shop prices and one shared permanent purchase per intermission, explicit reward lock and next-stage action, and independent Revelation/Amplification escalation. Prior saved runs retain their earlier policy and reward screen. Added Monogram for revised Standard/Extended, NEXI, and independent local Records. The production lexicon and the engine accepted the ERR fixture with two simultaneous two-letter crosses. Exact reported screenshot coordinates were unavailable.
+
+The headless regression suite passed 1,002 checks across 13 suites, including 23 alpha.5 checks. The Windows graphical alpha.5 fixture passed 35 checks with 3–6 cards, card inspection without acquisition, shop, personal best, Records and final-turn NEXI captures. Final clean-extracted Windows binary launched graphically and exited successfully. No full packaged run, manual listening, or physical touch/controller testing was performed.
+
+Paired simulation used seed 10000 on Easy, Normal and Hard in both formats, resource strategy and 10,000-node search budget, with an amplifier/slots/letter pack/Catalyst purchase order. All 12 runs won. Standard mean score fell 1,526 → 1,390 and XP spent rose 390 → 835 per run. Extended mean score fell 2,637 → 2,425 and XP spent rose 495 → 1,255. Extended Amplification use fell from five to four per run. Standard bought two extra offer slots per revised run versus three in the reference. The small combined-policy probe cannot isolate causal effects or establish human difficulty. Logs are in builds/m58.
+
+Windows ZIP: builds/distribution/0.1.0-alpha.5/Lexifold-0.1.0-alpha.5-Windows-x64.zip (41,448,945 bytes).
+ZIP SHA-256: 505E3D313889FF6CC228A53D3008ABBC91CF10A403E15DD125D8964029D64CD8.
+Git base e2264ec8d2f3f7ef5ad950322cfd42127a2e1e03. Private source snapshot identity 50fd8a6de074835ca198737f7ad492ed7755d6cdbdfcee49e67ecb12557345fd. No public upload, source push, or M6 work.
+
+### M5.9 alpha.6 feature-frozen Windows playtest
+
+Alpha.6 adds anchored onboarding callouts and the lower-left stage countdown, and disables NEXI without deleting its implementation. The reward audit covered 1,200 generated sets across 300 seeds, with deterministic replay and save round-trip throughout. No generator or weighting defect was identified. Diagnostic schema 2 adds generated choices and observed pool/weight metadata. See M5_9_CLOSEOUT.md for repetition rates and outstanding card dispositions.
+
+The final source passes 1,009 headless checks. Graphical source verification passed 56 presentation, 34 XP and 35 alpha.5 fixture checks. Captures cover six countdown states, opening and rotation guidance, intermission/reward and shop screens, Records and a locally rendered share PNG. A clean-extracted pre-layout alpha.6 was driven through New Run on an isolated Windows profile, where direct keyboard entry drafted a valid BAN without clicking the grid. That interaction exposed a tooltip covering the opening entry row. Changed placement to reserve that row and the confirmation score panel, recaptured the graphical fixture and rebuilt. Final extraction launched graphically and exited cleanly. No complete human run or packaged listening pass was performed. Supplied unverified WAVs remain excluded. The headless dense-board fixture reported 0.214 ms preview and 6.939 ms p95 frame interval; these are workstation test timings, not physical device measurements.
+
+Player ZIP: builds/distribution/0.1.0-alpha.6/Lexifold-0.1.0-alpha.6-Windows-x64.zip (41,458,259 bytes).
+ZIP SHA-256: EAC1845ED72889D54D2CCA2541692BD3594BE2F019997BC9CEBAC57FD01345AC.
+Git base: e2264ec8d2f3f7ef5ad950322cfd42127a2e1e03. Private source snapshot identity: 62c955399bd9f748ecf87f54aa7d75fb4c1ba65bb6066601374ee5c2e496ad4a.
+Earlier archives were preserved and the package was not uploaded. M5 human acceptance remains open. M6 not started.
+
+
+### M5.10 alpha.7 Ascension
+
+Alpha.6 and its private input snapshot were verified and preserved. The pre-change run passed 1,009 checks. Infinite adds generated stages and retirement, exact scoring and XP, 79 new Boons and five individual enchantments, variable rack capacity, committed growth, bounded copy and repeat scoring, deliberate sacrifice and Abbreviation. The package keeps the finite modes and original finite manifests. See [the Ascension verification report](M5_10_ASCENSION.md) for build identity, catalog, comparisons, and remaining acceptance.
+
+Verification ran godot_console --headless --path . --script tests/<suite>.gd for run, spatial_revision, interaction, standard_run, roguelike, solver, expansion, playtest_report, platform_interaction, presentation, hoarder_fixture, xp_economy, alpha5 and ascension. Total 1,136 passed. Headless startup exited successfully. The graphical Ascension fixture and clean-extraction package startup passed. Package generation used python tools/build_closed_alpha.py --ascension. Trello tracks the implemented waves and the remaining advanced mechanics and verification. No source commit or publication was made for this work order.

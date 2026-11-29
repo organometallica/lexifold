@@ -1,0 +1,27 @@
+LEXIFOLD CLOSED ALPHA FEEDBACK
+
+Build version:
+Run seed, mode and difficulty (if relevant):
+
+1. What stood out in your first few minutes?
+2. Which controls or rules were easy or hard to learn?
+3. How readable was the structure as it grew? Which views helped?
+4. Describe any placement, slice selection or rotation problems.
+5. How did the stage targets, Boons and Blessings affect your choices?
+6. How did difficulty and run length feel? Where did the pacing change?
+7. What would make you want to replay? What might stop you?
+8. What did you enjoy most and least?
+9. For technical issues, include steps, expected and actual behavior, and
+   whether it repeats. Include the version and seed, or a report if you choose.
+
+Candid criticism is welcome. Skip anything you did not encounter.
+
+For this build, also note whether the stage warnings were clear, whether sound effects were easy to hear with music playing, and whether display mode changes affected control or readability.
+
+Which purchases or rewards did you consider, and what shaped your decision? How did the companion, timing, and Run Summary affect play?
+
+How did the shop limit, new costs and cards affect your choices? Was NEXI helpful or distracting? Were Records categories clear?
+
+Did any instruction obscure the intended control? Which prompts or turns did you overlook? If you noticed repeated rewards, consider exporting the optional local report and reviewing it before sharing.
+
+For Infinite runs, which stage did you reach? Which Boons changed how you played? Did anything about scoring, reward selection, or retiring the run seem unclear?

@@ -535,7 +535,7 @@ func _rebuild_committed() -> void:
 		var tile := session.state.board.tile_at(cell)
 		var axes := session.state.board.axis_count(cell)
 		var muted := not inside and not minimap and visibility_mode == Visibility.GHOST_OTHERS
-		_add_cube(committed, cell, tile.letter, tile.printed_value + tile.hoarder_bonus + tile.growth_count, axes, COLORS[axes], muted, false, tile.enchantment_id)
+		_add_cube(committed, cell, tile.letter, tile.current_value(), axes, COLORS[axes], muted, false, tile.enchantment_id)
 	_update_ghost_labels()
 	_update_finder_markers()
 
@@ -548,7 +548,7 @@ func show_hint(draft: LexifoldPlacementDraft) -> void:
 		var tile := session.state.rack.tile_by_id(placement.tile_id)
 		if tile != null:
 			var face := placement.blank_letter if tile.is_blank else tile.letter
-			_add_cube(_hint_layer, placement.cell, face, tile.printed_value + tile.hoarder_bonus + tile.growth_count,
+			_add_cube(_hint_layer, placement.cell, face, tile.current_value(),
 				1, Color("#c5a9fa"), false, true, tile.enchantment_id)
 
 
@@ -561,7 +561,7 @@ func _rebuild_overlay() -> void:
 			var face := placement.blank_letter if tile.is_blank else tile.letter
 			var next_mask: int = session.preview.milestone_masks.get(placement.cell, 0)
 			var axes := 3 if next_mask & 2 else (2 if next_mask & 1 else 1)
-			_add_cube(provisional, placement.cell, face, tile.printed_value + tile.hoarder_bonus + tile.growth_count, axes,
+			_add_cube(provisional, placement.cell, face, tile.current_value(), axes,
 				Color("#a0dbc8") if valid else Color("#e9c495"), false, true, tile.enchantment_id)
 	_draw_grid()
 
@@ -786,7 +786,7 @@ func _get_tooltip(position: Vector2) -> String:
 	var classes := ["", "Linear", "Junction", "Nexus"]
 	var description := "%s · %s" % [tile.letter, classes[session.state.board.axis_count(cell)]]
 	if show_values and not minimap:
-		description += " · %d points" % (tile.printed_value + tile.hoarder_bonus + tile.growth_count)
+		description += " · %d points" % (tile.current_value())
 		if tile.growth_count > 0:
 			description += " (%d base + %d Growth)" % [tile.printed_value, tile.growth_count]
 	if not tile.enchantment_id.is_empty():

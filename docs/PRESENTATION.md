@@ -15,3 +15,9 @@ The headless large-board fixture measured a 0.209 ms score preview, 6.907 ms p95
 [M5.6 feedback revision](M5_6_FEEDBACK.md) records the independent audio controls, stage warnings and fullscreen behavior.
 
 Alpha.4 introduces [run summary images](RUN_STATISTICS.md) and the [construction companion](MASCOT.md).
+
+Alpha.5 brings [horizontal reward cards and NEXI](M5_8_REBALANCE.md) plus [Records](LOCAL_RECORDS.md).
+
+See [M5.9 closeout](M5_9_CLOSEOUT.md) for contextual guidance, viewport countdown and remaining verification.
+
+The Infinite HUD shows open-ended depth, uses compact scientific notation, and adapts score feedback to the current per-turn target from Stage 9 onward. The Boon strip scrolls and the result shows recent crowns. Existing reduced motion applies to Ascension effects.

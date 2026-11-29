@@ -2,9 +2,9 @@ class_name LexifoldRunCodec
 extends RefCounted
 
 const Economy := preload("res://scripts/systems/xp_economy.gd")
-const SCHEMA := 3
+const SCHEMA := 5
 const DIGEST_BYTES := 32
-const MAX_BYTES := 4 * 1024 * 1024
+const MAX_BYTES := 64 * 1024 * 1024
 
 
 static func encode(state: LexifoldRunState, rules: LexifoldRulesContent,
@@ -29,7 +29,7 @@ static func snapshot(state: LexifoldRunState, rules: LexifoldRulesContent,
 	var rack: Array[Dictionary] = []
 	for tile in state.rack.tiles:
 		rack.append(tile.snapshot())
-	var snapshot_data := {"schema": SCHEMA if not state.economy.is_empty() else 2, "rules": rules.hash, "dictionary": lexicon.hash,
+	var snapshot_data := {"schema": (4 if Economy.revised(state.economy) else 3) if not state.economy.is_empty() else 2, "rules": rules.hash, "dictionary": lexicon.hash,
 		"difficulty": int(state.difficulty), "cycle": state.bag.cycle,
 		"draw_policy": rules.draw_policy.get("hash", "") if state.difficulty >= 0 else "",
 		"stage_manifest": rules.stage_hash if state.difficulty >= 0 else "",
@@ -50,6 +50,15 @@ static func snapshot(state: LexifoldRunState, rules: LexifoldRulesContent,
 		"draw_rng": state.draw_rng.state, "reward_rng": state.reward_rng.state,
 		"bag": state.bag.remaining_recipes.duplicate(), "rack": rack,
 		"board": state.board.snapshot(), "history": state.score_history.duplicate(true)}
+	if rules.is_infinite() or state.stage_score is String or state.total_score is String:
+		snapshot_data.schema = SCHEMA
+		snapshot_data.format = rules.run_format
+	if rules.is_infinite():
+		snapshot_data.ascension = {"boons": state.boon_state.duplicate(true), "exchanges": state.ascension_exchanges,
+			"placements": state.ascension_placements, "previous_stage": state.previous_stage, "previous_length": state.previous_length,
+			"stage_exchanges": state.stage_exchanges, "stage_blessings": state.stage_used_blessings.duplicate(),
+			"stage_saved": state.stage_saved, "failsafe_spent": state.failsafe_spent,
+			"generated": state.generated_recipes, "rerolls": state.paid_rerolls}
 	if not rules.expansion.is_empty():
 		snapshot_data.expansion = {"levels": state.boon_levels.duplicate(), "stage_blessing_used": state.stage_blessing_used}
 	if state.hoarder_tile_id > 0:
@@ -65,12 +74,17 @@ static func snapshot(state: LexifoldRunState, rules: LexifoldRulesContent,
 
 static func restore(data: Dictionary, rules: LexifoldRulesContent,
 		lexicon: LexifoldLexicon) -> LexifoldRunState:
-	if data.get("schema") not in [1, 2, SCHEMA] or data.get("rules") != rules.hash or \
+	if data.get("schema") not in [1, 2, 3, 4, SCHEMA] or data.get("rules") != rules.hash or \
 			data.get("dictionary") != lexicon.hash:
 		return null
+	if data.get("format", rules.run_format) != rules.run_format or (rules.is_infinite() and data.get("format") != "infinite"):
+		return null
 	for field in ["seed", "revision", "mode", "phase", "stage", "turn", "plane",
-			"override_plane", "stage_score", "total_score", "next_id", "draw_rng", "reward_rng"]:
+			"override_plane", "next_id", "draw_rng", "reward_rng"]:
 		if not data.get(field) is int or (field != "seed" and data[field] < 0):
+			return null
+	for field in ["stage_score", "total_score"]:
+		if not LexifoldScoreNumber.is_canonical(data.get(field)):
 			return null
 	for field in ["override", "exchanged"]:
 		if not data.get(field) is bool:
@@ -84,11 +98,12 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 		return null
 	if not data.get("anchor") is Vector3i or data.mode >= LexifoldRunState.Mode.size() or \
 			data.phase >= LexifoldRunState.Phase.size() or \
-			data.stage >= (rules.stages.size() if difficulty >= 0 else rules.values["stage_targets"].size()) or \
+			(not rules.is_infinite() and data.stage >= (rules.stages.size() if difficulty >= 0 else rules.values["stage_targets"].size())) or \
+			(rules.is_infinite() and (difficulty < 0 or data.stage > data.turn)) or \
 			data.override_plane >= LexifoldGrid.PlacementPlane.size() or \
 			data.plane != rules.plane_for_turn(data.turn) or data.next_id < 1 or \
 			not _valid_rng(data.draw_rng) or not _valid_rng(data.reward_rng) or \
-			data.rack.size() > rules.number("rack_size"):
+			data.rack.size() > (LexifoldRulesContent.MAX_RACK_CAPACITY if rules.is_infinite() else rules.number("rack_size")):
 		return null
 
 	if difficulty >= 0 and (cycle < 1 or data.mode != LexifoldRunState.Mode.STANDARD or
@@ -145,7 +160,7 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 		state.bag.remaining_recipes.append(recipe)
 	for entry in data.history:
 		if not entry is Dictionary or not entry.get("turn") is int or \
-				not entry.get("points") is int or not entry.get("events") is Array:
+				not LexifoldScoreNumber.is_canonical(entry.get("points")) or not entry.get("events") is Array:
 			return null
 		state.score_history.append(entry.duplicate(true))
 
@@ -182,6 +197,8 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 		state.stage_blessing_used = extra.stage_blessing_used
 	elif data.has("expansion"):
 		return null
+	if rules.is_infinite() and not _restore_ascension(state, data.get("ascension"), rules):
+		return null
 	state.revision = data.revision
 	state.mode = data.mode
 	state.phase = data.phase
@@ -198,6 +215,48 @@ static func restore(data: Dictionary, rules: LexifoldRulesContent,
 	state.draw_rng.state = data.draw_rng
 	state.reward_rng.state = data.reward_rng
 	return state
+
+
+static func _restore_ascension(state: LexifoldRunState, data: Variant, rules: LexifoldRulesContent) -> bool:
+	if not data is Dictionary or not data.get("boons") is Dictionary:
+		return false
+	for key in ["exchanges", "placements", "previous_stage", "previous_length", "stage_exchanges", "generated", "rerolls"]:
+		if not data.get(key) is int or data[key] < (-1 if key == "previous_stage" else 0):
+			return false
+	for id in data.boons:
+		if id not in state.boons or not rules.ascension.boons.has(id) or not data.boons[id] is Dictionary:
+			return false
+		var record: Dictionary = data.boons[id]
+		for key in record:
+			if key == "target":
+				if id != "mirror" or not record[key] is String or record[key] not in state.boons or not rules.eligible_copy(record[key]):
+					return false
+				continue
+			if key not in ["points", "factor", "uses", "stage", "last_stage", "exchanges", "rerolls"] or \
+					not LexifoldScoreNumber.is_canonical(record[key]):
+				return false
+			if key == "factor" and LexifoldScoreNumber.compare(record[key], 10000) < 0:
+				return false
+			if key not in ["factor", "points"] and not record[key] is int:
+				return false
+	if not data.get("stage_saved") is bool or not data.get("failsafe_spent") is bool or \
+			(data.stage_saved and not data.failsafe_spent) or not data.get("stage_blessings") is Array or data.stage_exchanges > 2:
+		return false
+	for id in data.stage_blessings:
+		if not id in rules.roguelike.blessings or id in state.stage_used_blessings:
+			return false
+		state.stage_used_blessings.append(id)
+	state.stage_exchanges = data.stage_exchanges
+	state.stage_saved = data.stage_saved
+	state.failsafe_spent = data.failsafe_spent
+	state.generated_recipes = data.generated
+	state.paid_rerolls = data.rerolls
+	state.boon_state = data.boons.duplicate(true)
+	state.ascension_exchanges = data.exchanges
+	state.ascension_placements = data.placements
+	state.previous_stage = data.previous_stage
+	state.previous_length = data.previous_length
+	return true
 
 
 static func _restore_powers(state: LexifoldRunState, powers: Dictionary, rules: LexifoldRulesContent) -> bool:
@@ -223,7 +282,7 @@ static func _restore_powers(state: LexifoldRunState, powers: Dictionary, rules: 
 		if not powers.get(field) is Array:
 			return false
 	for id in powers.boons:
-		if id not in rules.roguelike.boons or id in state.boons:
+		if (id not in rules.roguelike.boons and not (id == "monogram" and Economy.revised(state.economy))) or id in state.boons:
 			return false
 		state.boons.append(id)
 	for id in powers.used:
@@ -234,9 +293,15 @@ static func _restore_powers(state: LexifoldRunState, powers: Dictionary, rules: 
 		if not offer is Dictionary or not offer.get("targets") is Array:
 			return false
 		var pool: Dictionary = rules.roguelike.boons if offer.get("kind") in ["boon", "upgrade"] else rules.roguelike.enchantments
-		if not pool.has(offer.get("id")):
+		if offer.get("id") == "monogram" and Economy.revised(state.economy) and offer.kind in ["boon", "upgrade"]:
+			var consonant: Variant = offer.get("consonant")
+			if not consonant is String or consonant.length() != 1 or not consonant in Economy.config.revision_2.consonants:
+				return false
+		elif not pool.has(offer.get("id")):
 			return false
 		state.pending_offers.append(offer.duplicate(true))
+	if ("monogram" in state.boons) != (not String(state.economy.get("monogram", "")).is_empty()):
+		return false
 	state.roguelike = true
 	state.insight = powers.insight
 	state.insight_capacity = powers.capacity
@@ -249,7 +314,7 @@ static func _restore_powers(state: LexifoldRunState, powers: Dictionary, rules: 
 static func _valid_hint(hint: Dictionary, state: LexifoldRunState, rules: LexifoldRulesContent) -> bool:
 	if not state.solver_rules or not hint.get("axis") is int or hint.axis < 0 or hint.axis >= 3 or \
 			not hint.get("slice") is int or hint.get("sign") not in [-1, 1] or not hint.get("placements") is Array \
-			or hint.placements.is_empty() or hint.placements.size() > rules.number("rack_size"):
+			or hint.placements.is_empty() or hint.placements.size() > (LexifoldRulesContent.MAX_RACK_CAPACITY if rules.is_infinite() else rules.number("rack_size")):
 		return false
 	for item in hint.placements:
 		if not item is Dictionary or not item.get("cell") is Vector3i or not item.get("id") is int or \
@@ -275,7 +340,9 @@ static func _valid_rng(value: int) -> bool:
 
 
 static func _valid_value(tile: LexifoldTile, rules: LexifoldRulesContent) -> bool:
-	return tile.printed_value == rules.letter_value("" if tile.is_blank else tile.letter)
+	return (tile.hardening == 0 or rules.is_infinite()) and \
+		(tile.enchantment_id.is_empty() or rules.roguelike.enchantments.has(String(tile.enchantment_id))) and \
+		tile.printed_value == rules.letter_value("" if tile.is_blank else tile.letter)
 
 
 static func _digest(data: PackedByteArray) -> PackedByteArray:

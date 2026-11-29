@@ -1,0 +1,872 @@
+{
+  "version": 1,
+  "boons": {
+    "overclock": {
+      "metric": "placement",
+      "levels": [
+        4,
+        7
+      ],
+      "description": "Every placement earns +{value} points.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "vocalist": {
+      "metric": "new_vowels",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Earn +{value} per new vowel cube.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "consonance": {
+      "metric": "new_consonants",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Earn +{value} per new consonant cube.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "common_ground": {
+      "metric": "new_one_point",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} per new cube printed at one point.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "doublet": {
+      "metric": "repeated_faces",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} per distinct repeated letter in the primary word.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "triplicate": {
+      "metric": "triple_faces",
+      "levels": [
+        8,
+        12
+      ],
+      "description": "Earn +{value} per distinct letter appearing three or more times in the primary word.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "double_double": {
+      "metric": "two_repeats",
+      "levels": [
+        10,
+        15
+      ],
+      "description": "Earn +{value} when two distinct letters repeat in the primary word.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "alphabetical": {
+      "metric": "alphabet_neighbors",
+      "levels": [
+        6,
+        9
+      ],
+      "description": "Earn +{value} per adjacent consecutive alphabet pair in the primary word. Either direction counts.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "harmony": {
+      "metric": "value_pairs",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} per unordered equal-value pair of new cubes.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "triad": {
+      "metric": "new_triple_faces",
+      "levels": [
+        15,
+        24
+      ],
+      "description": "Earn +{value} per letter appearing on at least three new cubes.",
+      "rarity": "rare",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "ascension": {
+      "metric": "rising_values",
+      "levels": [
+        35,
+        55
+      ],
+      "description": "Add {value}% to placement score when printed values along the accepted primary spelling increase strictly.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "uniformity": {
+      "metric": "uniform_values",
+      "levels": [
+        8,
+        13
+      ],
+      "description": "Earn +{value} when at least two new cubes share the same printed value.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "empty_space": {
+      "metric": "rack_empty",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} per open rack slot immediately after reserving the proposed cubes.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "rack"
+    },
+    "conservation": {
+      "metric": "exchange_available",
+      "levels": [
+        8,
+        12
+      ],
+      "description": "Earn +{value} while the free exchange is still available.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "rack"
+    },
+    "no_retreat": {
+      "metric": "exchange_used",
+      "levels": [
+        10,
+        15
+      ],
+      "description": "Earn +{value} after using your free exchange.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "rack"
+    },
+    "clockwork": {
+      "metric": "sixth_placement",
+      "levels": [
+        100,
+        175
+      ],
+      "description": "Add {value}% to every sixth successful placement. Passes do not count.",
+      "rarity": "uncommon",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "reserve_power": {
+      "metric": "rack_lowest",
+      "levels": [
+        4,
+        6
+      ],
+      "description": "Earn +{value} per point printed on the lowest-value tile left in the rack.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "rack"
+    },
+    "golden_sequence": {
+      "metric": "fibonacci_faces",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} for each new A, B, C, E, H, M, or U.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "rare_earth": {
+      "metric": "new_rare",
+      "levels": [
+        8,
+        12
+      ],
+      "description": "Earn +{value} per new J, Q, X, or Z.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "network_effect": {
+      "metric": "owned_boons",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Earn +{value} per owned Boon.",
+      "rarity": "rare",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "efficiency_core": {
+      "metric": "new_one_point",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Repeat each new one-point cube\u2019s effective scoring contribution {value} times per changed word.",
+      "rarity": "uncommon",
+      "mode": "repeat",
+      "category": "placement"
+    },
+    "parity": {
+      "metric": "new_even",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} per new letter at an even alphabet position.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "antiparity": {
+      "metric": "new_odd",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} per new letter at an odd alphabet position.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "alpha": {
+      "metric": "face_a",
+      "levels": [
+        4,
+        7
+      ],
+      "description": "Each A in a changed word gains +{value} effective value after ordinary tile effects.",
+      "rarity": "common",
+      "mode": "tile",
+      "category": "placement"
+    },
+    "pure_reserve": {
+      "metric": "rack_consonants",
+      "levels": [
+        40,
+        65
+      ],
+      "description": "Add {value}% when the remaining rack is nonempty and contains only consonants.",
+      "rarity": "uncommon",
+      "mode": "percent",
+      "category": "rack"
+    },
+    "long_distance": {
+      "metric": "long_word",
+      "levels": [
+        5,
+        8
+      ],
+      "description": "After a primary of six or more letters, permanently add +{value} to future placements.",
+      "rarity": "uncommon",
+      "mode": "growing_flat",
+      "category": "placement"
+    },
+    "depleting_cell": {
+      "metric": "placement",
+      "levels": [
+        30,
+        45
+      ],
+      "description": "Start at +{value} per placement. The bonus drops by 2 after each placement, to zero.",
+      "rarity": "common",
+      "mode": "decaying_flat",
+      "category": "placement"
+    },
+    "conductivity": {
+      "metric": "outside_contacts",
+      "levels": [
+        4,
+        6
+      ],
+      "description": "Earn +{value} per distinct old face-neighbor outside every changed word.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "stockpile": {
+      "metric": "bag_tens",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Earn +{value} per ten tiles remaining in the bag before placement.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "rack"
+    },
+    "work_hardening": {
+      "metric": "placement",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Permanently add +{value} to the future value of each reused cube once per placement.",
+      "rarity": "rare",
+      "mode": "harden",
+      "category": "placement"
+    },
+    "rhythm": {
+      "metric": "stage_repeated_length",
+      "levels": [
+        20,
+        35
+      ],
+      "description": "Add {value}% when the previous successful placement in this stage had the same primary length.",
+      "rarity": "uncommon",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "tetragram": {
+      "metric": "length_four",
+      "levels": [
+        4,
+        7
+      ],
+      "description": "Every four-letter primary permanently adds +{value} to future placements.",
+      "rarity": "uncommon",
+      "mode": "growing_flat",
+      "category": "placement"
+    },
+    "spotlight": {
+      "metric": "premium_first",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Repeat the first premium cube\u2019s numeric contribution {value} times in each changed word.",
+      "rarity": "uncommon",
+      "mode": "repeat",
+      "category": "placement"
+    },
+    "invocation": {
+      "metric": "blessing_this_turn",
+      "levels": [
+        4,
+        7
+      ],
+      "description": "A placement on a turn with a successful Blessing permanently adds +{value} to future placements.",
+      "rarity": "uncommon",
+      "mode": "growing_flat",
+      "category": "placement"
+    },
+    "capital": {
+      "metric": "xp_tens",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Earn +{value} per ten unspent XP.",
+      "rarity": "uncommon",
+      "mode": "wide_flat",
+      "category": "rack"
+    },
+    "burnout": {
+      "metric": "placement",
+      "levels": [
+        80,
+        120
+      ],
+      "description": "Start at +{value}. The bonus drops by 10 after each stage since acquisition, to zero.",
+      "rarity": "uncommon",
+      "mode": "stage_decay",
+      "category": "placement"
+    },
+    "double_helix": {
+      "metric": "multiple_junctions",
+      "levels": [
+        5,
+        9
+      ],
+      "description": "Creating two or more Junctions permanently adds +{value} to future placements.",
+      "rarity": "rare",
+      "mode": "growing_flat",
+      "category": "placement"
+    },
+    "fragile_focus": {
+      "metric": "never_exchanged",
+      "levels": [
+        65,
+        100
+      ],
+      "description": "Add {value}% while no exchange has been used since acquisition.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "rack"
+    },
+    "signal_pair": {
+      "metric": "face_te",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Each T or E in a changed word gains +{value} effective value.",
+      "rarity": "common",
+      "mode": "tile",
+      "category": "placement"
+    },
+    "supercharger": {
+      "metric": "first_three",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "For the first three placements after acquisition, repeat new tile contributions {value} times in each changed word.",
+      "rarity": "rare",
+      "mode": "repeat",
+      "category": "placement"
+    },
+    "grand_finale": {
+      "metric": "last_turn",
+      "levels": [
+        100,
+        160
+      ],
+      "description": "Add {value}% on the final turn of any stage.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "rare_resonator": {
+      "metric": "rare_tile",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Repeat J, Q, X, and Z contributions {value} times in each changed word.",
+      "rarity": "rare",
+      "mode": "repeat",
+      "category": "placement"
+    },
+    "foundation_stone": {
+      "metric": "first_new",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Repeat the first new cube\u2019s contribution {value} times in each changed word.",
+      "rarity": "uncommon",
+      "mode": "repeat",
+      "category": "placement"
+    },
+    "piercing": {
+      "metric": "new_endpoint_consonants",
+      "levels": [
+        6,
+        9
+      ],
+      "description": "Earn +{value} per newly placed consonant at an endpoint of the primary.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "spectrum": {
+      "metric": "value_classes",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Earn +{value} per distinct printed value in the primary word.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "microarchitecture": {
+      "metric": "new_one_point",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Permanently add +{value} to future placements per new one-point cube.",
+      "rarity": "uncommon",
+      "mode": "growing_flat",
+      "category": "placement"
+    },
+    "binary": {
+      "metric": "two_secondary",
+      "levels": [
+        60,
+        90
+      ],
+      "description": "Add {value}% when exactly two secondary words are scored.",
+      "rarity": "uncommon",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "trinity": {
+      "metric": "three_axes",
+      "levels": [
+        80,
+        120
+      ],
+      "description": "Add {value}% when the scored words occupy all three axes.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "confluence": {
+      "metric": "four_words",
+      "levels": [
+        100,
+        150
+      ],
+      "description": "Add {value}% when at least four physical words score.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "bimodal": {
+      "metric": "mixed_primary",
+      "levels": [
+        12,
+        18
+      ],
+      "description": "Earn +{value} when the primary word mixes ordinary and enchanted cubes.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "isolation": {
+      "metric": "new_slice",
+      "levels": [
+        12,
+        18
+      ],
+      "description": "Earn +{value} after building in a parallel slice that previously contained only the single anchor cube.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "induction": {
+      "metric": "premium_contacts",
+      "levels": [
+        4,
+        6
+      ],
+      "description": "Earn +{value} per new cube touching a premium existing cube.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "densification": {
+      "metric": "within_bounds",
+      "levels": [
+        4,
+        6
+      ],
+      "description": "Earn +{value} per new cube when none expands the bounding box. Excludes the opener.",
+      "rarity": "common",
+      "mode": "flat",
+      "category": "placement"
+    },
+    "palindrome_palace": {
+      "metric": "palindrome_intersection",
+      "levels": [
+        30,
+        45
+      ],
+      "description": "Add {value}% when a move scores intersecting palindromes.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "placement"
+    },
+    "arcane_circuit": {
+      "metric": "blessing_this_turn",
+      "levels": [
+        5,
+        8
+      ],
+      "description": "After scoring with a Blessing used this turn, permanently multiply your placement factor by 1 + {value}%.",
+      "rarity": "rare",
+      "mode": "growing_factor",
+      "category": "placement"
+    },
+    "perpetual_recycling": {
+      "metric": "after_exchange",
+      "levels": [
+        6,
+        9
+      ],
+      "description": "After the first placement following a free exchange each stage, permanently multiply your placement factor by 1 + {value}%.",
+      "rarity": "rare",
+      "mode": "growing_factor",
+      "category": "rack"
+    },
+    "echo_chamber": {
+      "metric": "placement",
+      "levels": [
+        1
+      ],
+      "description": "Repeat the first acquired eligible Ascension flat or multiplier effect at its current level. Stateless numeric output only.",
+      "rarity": "rare",
+      "mode": "copy",
+      "category": "placement"
+    },
+    "rack_extension": {
+      "metric": "capacity",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "Increase rack capacity by {value} slots. New capacity is filled when the next stage begins.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "expansion_tank": {
+      "metric": "capacity",
+      "levels": [
+        2
+      ],
+      "description": "Gain {value} rack slots next stage. Lose one added slot each following stage. Excess tiles stay playable but draws wait for room.",
+      "rarity": "rare",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "compact_reactor": {
+      "metric": "placement",
+      "levels": [
+        40,
+        65
+      ],
+      "description": "Reduce capacity by one and add {value}% to each placement. Excess tiles remain playable.",
+      "rarity": "rare",
+      "mode": "percent",
+      "category": "rack"
+    },
+    "replicator": {
+      "metric": "single_cube",
+      "levels": [
+        1,
+        2
+      ],
+      "description": "The first one-cube placement of each stage adds {value} copies of its letter to the bag. Blanks do not trigger.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "cultivation": {
+      "metric": "monogram",
+      "levels": [
+        2,
+        3
+      ],
+      "description": "Add {value} copies of your Monogram letter when a stage starts. Requires Monogram.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "commission": {
+      "metric": "stage_entry",
+      "levels": [
+        1
+      ],
+      "description": "On entering each stage, add one Catalyst tile using the previous intermission\u2019s featured Catalyst letter.",
+      "rarity": "rare",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "expansion_engine": {
+      "metric": "generated_tens",
+      "levels": [
+        7,
+        11
+      ],
+      "description": "Earn +{value} for every ten added tile recipes this run, including purchased packs.",
+      "rarity": "uncommon",
+      "mode": "flat",
+      "category": "rack"
+    },
+    "rainy_day": {
+      "metric": "no_exchange",
+      "levels": [
+        12,
+        18
+      ],
+      "description": "Earn {value} bonus XP when clearing a stage without an exchange.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "dividend": {
+      "metric": "stage_success",
+      "levels": [
+        8,
+        13
+      ],
+      "description": "Earn {value} bonus XP when clearing a stage.",
+      "rarity": "common",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "compound_interest": {
+      "metric": "xp_interest",
+      "levels": [
+        10,
+        15
+      ],
+      "description": "On clearing a stage, earn {value}% of XP held before the scoring award, up to 35 XP.",
+      "rarity": "rare",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "prospector": {
+      "metric": "rare_placement",
+      "levels": [
+        6,
+        10
+      ],
+      "description": "Earn {value} XP after a placement using a new J, Q, X, or Z.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "placement"
+    },
+    "recycling_contract": {
+      "metric": "ordinary_exchange",
+      "levels": [
+        8,
+        12
+      ],
+      "description": "Earn {value} XP for the first free exchange of a stage if it includes at least one printed high-value tile. Renewal does not qualify.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "liquidity": {
+      "metric": "xp_reserve",
+      "levels": [
+        30,
+        45
+      ],
+      "description": "While holding at least 50 unspent XP, add {value}% to placements.",
+      "rarity": "uncommon",
+      "mode": "percent",
+      "category": "rack"
+    },
+    "market_analyst": {
+      "metric": "paid_rerolls",
+      "levels": [
+        3,
+        5
+      ],
+      "description": "Earn +{value} on every placement per paid reward reroll since acquiring this Boon.",
+      "rarity": "uncommon",
+      "mode": "wide_flat",
+      "category": "rack"
+    },
+    "versatility": {
+      "metric": "distinct_blessings",
+      "levels": [
+        4,
+        7
+      ],
+      "description": "Earn {value} XP per distinct Blessing used during a stage when clearing it.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "failsafe": {
+      "metric": "partial_clear",
+      "levels": [
+        80
+      ],
+      "description": "Once per run, survive a failed stage with at least {value}% of its target. This grants access to intermission with no crowns or ordinary stage XP.",
+      "rarity": "rare",
+      "mode": "lifecycle",
+      "category": "placement"
+    },
+    "second_chance": {
+      "metric": "exchange_allowance",
+      "levels": [
+        1
+      ],
+      "description": "Gain one extra free exchange per stage. Other first-exchange rewards still trigger only once.",
+      "rarity": "uncommon",
+      "mode": "lifecycle",
+      "category": "rack"
+    },
+    "steady_climb": {
+      "metric": "placement",
+      "levels": [
+        3
+      ],
+      "description": "Every level adds +3 points per placement. Offered if the placement reward pool is exhausted.",
+      "rarity": "common",
+      "mode": "fallback",
+      "category": "placement"
+    },
+    "supply_reserve": {
+      "metric": "bag_tens",
+      "levels": [
+        2
+      ],
+      "description": "Every level adds +2 points per ten remaining recipes. Offered if the rack reward pool is exhausted.",
+      "rarity": "common",
+      "mode": "fallback",
+      "category": "rack"
+    },
+    "abbreviation": {
+      "metric": "placement",
+      "levels": [
+        1
+      ],
+      "description": "Dictionary-valid two-letter primary words are allowed. Ordinary connectivity rules still apply.",
+      "rarity": "rare",
+      "mode": "lifecycle",
+      "category": "placement"
+    },
+    "mirror": {
+      "metric": "placement",
+      "levels": [
+        1
+      ],
+      "description": "Choose an eligible owned Ascension scoring Boon in Powers. Mirror repeats its current numerical effect.",
+      "rarity": "rare",
+      "mode": "copy",
+      "category": "placement"
+    },
+    "assimilation": {
+      "metric": "placement",
+      "levels": [
+        20,
+        30
+      ],
+      "description": "Once per stage, sacrifice an eligible Ascension scoring Boon to permanently multiply future placement scores by 1 + {value}%.",
+      "rarity": "rare",
+      "mode": "sacrifice",
+      "category": "placement"
+    }
+  },
+  "enchantments": {
+    "prism": "A changed word with three or more new cubes gains +5 from each Prism cube in that word.",
+    "fulcrum": "This cube gains +6 effective value when it already occupies a Junction or Nexus.",
+    "keystone": "This cube gains +4 effective value when reused in the primary word.",
+    "lucent": "This cube gains +5 effective value during the first placement opportunity of each stage.",
+    "afterglow": "Repeat this cube\u2019s effective value once in changed secondary words."
+  }
+}

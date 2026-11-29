@@ -1,6 +1,9 @@
 class_name LexifoldScoreEngine
 extends RefCounted
 
+const Score := preload("res://scripts/core/score_number.gd")
+const Economy := preload("res://scripts/systems/xp_economy.gd")
+
 
 static func score_placement(state: LexifoldRunState, result: LexifoldMoveEvaluation,
 		rules: LexifoldRulesContent) -> void:
@@ -8,7 +11,7 @@ static func score_placement(state: LexifoldRunState, result: LexifoldMoveEvaluat
 	var length_points := rules.length_bonus(result.primary.spelling.length())
 	if length_points > 0:
 		_add(result, {"kind": &"length", "points": length_points})
-	var capacity := rules.number("rack_size")
+	var capacity := rules.rack_capacity(state)
 	if state.rack.tiles.size() == capacity and result.new_tiles.size() == capacity:
 		_add(result, {"kind": &"rack_clearance", "points": rules.number("rack_clearance")})
 	_score_milestones(state, result, rules)
@@ -17,29 +20,28 @@ static func score_placement(state: LexifoldRunState, result: LexifoldMoveEvaluat
 	_score_flat(state, result, rules)
 	if not rules.expansion.is_empty():
 		_score_expansion(state, result, rules)
+	var monogram := String(state.economy.get("monogram", ""))
+	if not monogram.is_empty() and state.boon_level("monogram") > 0:
+		var matched := 0
+		for tile: LexifoldTile in result.new_tiles.values():
+			matched += int(tile.letter == monogram)
+		if matched > 0:
+			var level := state.boon_level("monogram")
+			_add(result, {"kind": &"modifier", "label": "Monogram", "sources": ["Monogram"],
+				"letter": monogram, "units": matched, "level": level,
+				"points": matched * int(Economy.config.revision_2.monogram_points[level - 1])})
+	if not rules.ascension.is_empty():
+		LexifoldAscensionEffects.placement(state, result, rules)
 	if "amplification" in state.used_blessings:
 		var factor := rules.effect("amplification_factor")
-		@warning_ignore("integer_division")
-		if result.total > 9223372036854775807 / factor:
-			result.reject(LexifoldMoveEvaluation.ErrorCode.SCORE_OVERFLOW)
-			return
 		_add(result, {"kind": &"modifier", "label": "Amplification ×%d" % factor,
-			"points": result.total * (factor - 1)})
+			"points": Score.multiply(result.total, factor - 1)})
 	if not state.economy.is_empty() and state.economy.amplifier > 0:
 		var level := int(state.economy.amplifier)
-		@warning_ignore("integer_division")
-		var bonus := (result.total / 10) * level + (result.total % 10) * level / 10
-		if bonus > 9223372036854775807 - result.total:
-			result.reject(LexifoldMoveEvaluation.ErrorCode.SCORE_OVERFLOW)
-			return
+		var bonus: Variant = Score.divide(Score.multiply(result.total, level), 10)
 		_add(result, {"kind": &"shop_amplifier", "label": "Score Amplifier", "points": bonus})
-	if result.total < 0 or result.total > 9223372036854775807 - state.total_score or \
-			result.total > 9223372036854775807 - state.stage_score:
-		result.reject(LexifoldMoveEvaluation.ErrorCode.SCORE_OVERFLOW)
-		return
-	var stage: Dictionary = rules.stages[state.stage_index]
-	var target := int(stage.target)
-	var score := state.stage_score + result.total
+	var target: Variant = rules.stage_target(state.stage_index, state.difficulty)
+	var score: Variant = Score.add(state.stage_score, result.total)
 	result.mastery = rules.mastery(score, target)
 	var balance := state.insight
 	if "nexus_scholar" in state.boons and not state.nexus_insight_used:
@@ -51,8 +53,8 @@ static func score_placement(state: LexifoldRunState, result: LexifoldMoveEvaluat
 				result.resource_events.append({"cause": "nexus_scholar", "amount": gain,
 					"requested": requested, "balance": balance})
 				break
-	if score >= target and state.stage_index + 1 < rules.stages.size() and \
-			state.turn.index + 1 == rules.stage_start_turn(state.stage_index) + int(stage.turns):
+	if Score.compare(score, target) >= 0 and rules.has_next_stage(state.stage_index) and \
+			state.turn.index + 1 == rules.stage_start_turn(state.stage_index) + rules.stage_allowance(state.stage_index):
 		var requested := rules.stage_insight_recovery(balance, state.boons)
 		var gain := mini(requested, state.insight_capacity - balance)
 		result.resource_events.append({"cause": "stage_recovery", "amount": gain,
@@ -92,7 +94,9 @@ static func _word_bonus(value: int, rules: LexifoldRulesContent) -> int:
 
 static func _tile_value(state: LexifoldRunState, result: LexifoldMoveEvaluation, rules: LexifoldRulesContent,
 		cell: Vector3i, tile: LexifoldTile, word: LexifoldWordRun) -> int:
-	var value := tile.printed_value + tile.hoarder_bonus
+	var value := tile.printed_value + tile.hoarder_bonus + tile.hardening
+	if tile.hardening > 0:
+		_explain(result, word, "Work Hardening", cell, tile.hardening)
 	if tile.hoarder_bonus > 0:
 		_explain(result, word, "Hoarder +%d" % tile.hoarder_bonus, cell, tile.hoarder_bonus)
 	if not state.roguelike:
@@ -117,7 +121,7 @@ static func _tile_value(state: LexifoldRunState, result: LexifoldMoveEvaluation,
 		var added := value * (rules.effect("volatile_factor") - 1)
 		value += added
 		_explain(result, word, "Volatile ×%d" % rules.effect("volatile_factor"), cell, added)
-	return value
+	return LexifoldAscensionEffects.tile_score(state, result, rules, word, cell, tile, value) if not rules.ascension.is_empty() else value
 
 
 static func _explain(result: LexifoldMoveEvaluation, word: LexifoldWordRun, label: String,
@@ -277,4 +281,4 @@ static func _milestone_event(state: LexifoldRunState, rules: LexifoldRulesConten
 
 static func _add(result: LexifoldMoveEvaluation, event: Dictionary) -> void:
 	result.score_events.append(event)
-	result.total += event.points
+	result.total = Score.add(result.total, event.points)

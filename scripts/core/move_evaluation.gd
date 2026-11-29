@@ -24,10 +24,12 @@ var errors: Array[Issue] = []
 var primary: LexifoldWordRun
 var changed_runs: Array[LexifoldWordRun] = []
 var score_events: Array[Dictionary] = []
-var total: int = 0
+var total: Variant = 0
 
 # Transaction delta. Tiles here are copies of rack instances.
 var new_tiles: Dictionary[Vector3i, LexifoldTile] = {}
+var boon_updates: Dictionary = {}
+var hardened_cells: Dictionary[Vector3i, int] = {}
 var growth_cells: Dictionary[Vector3i, int] = {}
 var resource_events: Array[Dictionary] = []
 var mastery := 0

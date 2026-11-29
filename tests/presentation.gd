@@ -77,6 +77,35 @@ func _run() -> void:
 		screen.view.select_preset(2)
 		await _capture("junction-nexus")
 	screen.start_standard(12345, LexifoldRunState.Difficulty.NORMAL, false, "extended")
+	var first_run := screen.session.run
+	_expect(screen._turns_panel._value.text == "6", "Opening countdown uses stage allowance")
+	screen.input_device = "controller"
+	screen._update_guidance()
+	_expect(screen._guide.text.contains("press A"), "Controller wording uses actual action")
+	screen.input_device = "touch"
+	screen._update_guidance()
+	_expect(screen._guide.text.contains("Tap"), "Touch wording uses actual action")
+	screen.input_device = "keyboard"
+	screen._update_guidance()
+	screen._dismiss_guidance()
+	_expect(not screen._guide_panel.visible, "Acknowledgment dismisses the current instruction")
+	screen._set_guidance("pending")
+	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+		for remaining in range(6, 0, -1):
+			var turn_state := first_run.read_state()
+			turn_state.turn.index = first_run.stage_allowance() - remaining
+			turn_state.turn.scheduled_plane = first_run.content().plane_for_turn(turn_state.turn.index)
+			screen._begin_session(LexifoldRunController.new(turn_state, first_run.content(), LexifoldLexicon.load_bundled()))
+			_expect(screen._turns_panel._value.text == str(remaining), "Countdown state " + str(remaining))
+			await _capture("turns-%d" % remaining)
+		var anchor := first_run.read_state()
+		anchor.board.add_tile(Vector3i.ZERO, LexifoldTile.new(701, "R", 1))
+		anchor.next_tile_id = 702
+		anchor.turn.index = 1
+		anchor.turn.scheduled_plane = first_run.content().plane_for_turn(1)
+		screen._begin_session(LexifoldRunController.new(anchor, first_run.content(), LexifoldLexicon.load_bundled()))
+		await _capture("guide-anchor")
+		screen._begin_session(first_run)
 	var fixture := screen.session.run.read_state()
 	var content := screen.session.rules
 	var lexicon := LexifoldLexicon.load_bundled()
@@ -91,16 +120,17 @@ func _run() -> void:
 	screen._begin_session(LexifoldRunController.new(fixture, content, lexicon))
 	screen._update_stage_meter(false, false)
 	_expect(screen._urgency_rank == 2 and screen._stage_event.text.contains("Final Turn"), "Final-turn urgency")
-	_expect(screen._mascot.mood == 2, "Companion reacts to confirmed final-turn deficit")
+	_expect(screen._turns_panel._value.text == "1", "Viewport shows authoritative final turn")
 	await _capture("final-turn")
 	fixture.stage_score = screen.session.run.stage_target()
 	screen._begin_session(LexifoldRunController.new(fixture, content, lexicon))
 	screen._update_stage_meter(false, false)
 	_expect(screen._urgency_rank == 0, "Confirmed target clears urgency")
-	_expect(screen._mascot.mood == 3, "Companion switches to relief at confirmed target")
-	screen._mascot._move_by(Vector2(9000, -9000))
-	_expect(screen._mascot.normalized == Vector2(1, 0), "Companion clamps movement to safe travel")
-	screen._mascot.reset_position()
+	_expect(screen._turns_panel._value.text == "1", "Confirmed target does not hide turns remaining")
+	_expect(screen.view.get_children().all(func(child: Node) -> bool:
+		return child.get_script() != preload("res://scripts/ui/viewport_mascot.gd")), "Mascot is not instantiated")
+	screen._turns_panel.present(1, 6, true)
+	_expect(screen._turns_panel._value.scale == Vector2.ONE, "Reduced-motion countdown is static")
 	screen._audio.set_level("Sound Effects", 0.5)
 	screen._audio.set_muted("Sound Effects", true)
 	_expect(AudioServer.is_bus_mute(AudioServer.get_bus_index("Gameplay")) and AudioServer.is_bus_mute(AudioServer.get_bus_index("Interface")), "Both effect buses mute")
@@ -125,6 +155,9 @@ func _run() -> void:
 
 
 func _add_screen(screen: Control) -> void:
+	var initial := ConfigFile.new()
+	initial.set_value("mascot", "visible", true)
+	initial.save(screen.settings_path)
 	root.add_child(screen)
 	current_scene = screen
 
@@ -135,7 +168,7 @@ func _capture(name: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	_expect(image.save_png("res://builds/m57/%s.png" % name) == OK, "Capture " + name)
+	_expect(image.save_png("res://builds/m59/%s.png" % name) == OK, "Capture " + name)
 
 
 func _expect(value: bool, description: String) -> void:

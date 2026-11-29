@@ -184,3 +184,9 @@ The [M3.4 specification](M3_4_EXTENDED.md) defines Standard, Classic and Extende
 [Experimental tile economy](TILE_ECONOMY_DESIGN.md) records the Hoarder trial and deferred Transposition recipe model.
 
 See [XP economy](XP_ECONOMY.md) and [The Exchange](SHOP_CATALOG.md) for alpha.4 progression and provisional prices.
+
+See [alpha.5 feedback revision](M5_8_REBALANCE.md) for policy migration and additive Monogram scoring.
+
+## M5.10 Ascension overlay
+
+Infinite adds generated stages, separate retirement and ranking, exact score and XP arithmetic, and a larger reward catalog. Existing finite mode definitions remain the balance controls. See [progression](INFINITE_MODE.md), [effects](EFFECT_ARCHITECTURE.md), and [build archetypes](BUILD_ARCHETYPES.md).

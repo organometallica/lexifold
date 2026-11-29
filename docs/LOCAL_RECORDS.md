@@ -1,0 +1,5 @@
+# Local Run Records
+
+Newly started player runs receive a presentation-independent random ID outside the game RNG streams. The terminal Standard win or loss is saved once to user://run_records.dat. Practice, developer sessions and old saves without a stable ID do not contribute. This versioned local store is separate from the active checkpoint and uses the existing temporary-file atomic write helper. A malformed file is preserved and shown as unreadable.
+
+Records filters rank scores by difficulty, run format and XP policy. A loss can be a personal best, while highest victory remains separate. The top ten show outcome, reached stage, recorded duration and UTC date. Stored metadata includes score, stages and crowns, partial timing where available, longest accepted word, best move, intersections, Boons, XP and build version. Seeds and personal identifiers are omitted. Clearing requires explicit confirmation; recorded IDs remain as tombstones so opening an old terminal save cannot repopulate a cleared history. Lifetime metrics and individual record details remain open.

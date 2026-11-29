@@ -72,12 +72,12 @@ static func evaluate(state: LexifoldRunState, draft: LexifoldPlacementDraft,
 			result.reject(Error.ORIGIN_REQUIRED, [Vector3i.ZERO])
 	elif not anchored:
 		result.reject(Error.ANCHOR_REQUIRED, primary_cells, result.primary)
-	if primary_cells.size() < rules.number("primary_min_length"):
+	if primary_cells.size() < rules.primary_minimum(state):
 		result.reject(Error.PRIMARY_TOO_SHORT, primary_cells, result.primary)
 
 	_collect_runs(state.board, result, rules.number("secondary_min_length"))
 	for word in result.changed_runs:
-		if word == result.primary and primary_cells.size() < rules.number("primary_min_length"):
+		if word == result.primary and primary_cells.size() < rules.primary_minimum(state):
 			continue
 		var preferred := draft.reading_sign if word == result.primary else 0
 		if not word.resolve_reading(lexicon, rules.number("secondary_min_length"), preferred):

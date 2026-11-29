@@ -16,3 +16,5 @@ The source tree includes 111 Musical Effects WAVs and 30 UI WAVs. WAV configurat
 Master, Music, Gameplay, and Interface have separate saved gains. Zero mutes a bus. A bounded pair of reusable effect players prevents stack buildup. The music player is paused on application interruption and resumes at the same position. No gameplay random streams are used. Standalone listening, mix evaluation, separate outcome music, and broader individual event assignments remain open.
 
 Alpha.3 preserves the music loop. Synthesized voices use short enveloped harmonics, with longer ascending sequences for high scores and a 65 ms identical-event cooldown. Added effects include draft removal, rearrangement, shuffle, rejection, rotation, Revelation delivery, rewards and stage results. The licensed soundtrack still ships; the supplied WAVs remain development-only.
+
+Alpha.6 retains the verified soundtrack attribution and synthesized cues. No additional WAV rights were established. A human packaged listening pass remains open.

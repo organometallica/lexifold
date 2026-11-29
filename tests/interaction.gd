@@ -357,7 +357,7 @@ func _revision_flow() -> void:
 		session.draft.placements.size() == 3 and session.state.board.tile_at(CENTER).letter == "S",
 		"Keyboard SOAR reuses S and reserves just O, A and R")
 	await _capture("shoe-soar")
-	var total := session.preview.total
+	var total: Variant = session.preview.total
 	var board_labels := _value_annotations(view, true)
 	_expect(board_labels > 0 and screen.rack_buttons[0].show_value, "Point values appear on draft cubes and rack")
 	var original_path := screen.settings_path
@@ -557,7 +557,7 @@ func _feedback_flow() -> void:
 		_expect(screen.score_tier(boundaries[index]) == tiers[index], "Score tier at %d" % boundaries[index])
 	await _capture("high-preview")
 	_key(KEY_ENTER)
-	var awarded := play.state.total_score
+	var awarded: Variant = play.state.total_score
 	_expect(screen._scoring and awarded >= 60, "Engine commits before score transfer")
 	screen._score_tween.custom_step(0.16)
 	var displayed := screen._score_total.text.to_int()

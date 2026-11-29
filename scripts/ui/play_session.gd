@@ -103,8 +103,14 @@ func shuffle_rack() -> void:
 func summary() -> Dictionary:
 	var stats := {"score": state.total_score, "turns": state.turn.index, "words": 0,
 		"best": 0, "longest": "", "stages": state.stage_index + int(state.phase == LexifoldRunState.Phase.WON), "cubes": state.board.size(), "junctions": 0, "nexuses": 0, "seed": state.seed}
+	if run.content().is_infinite():
+		stats.stages = 0
+		for event in state.diagnostics:
+			if event.action == &"stage_result" and event.detail.qualified:
+				stats.stages += 1
 	for turn in state.score_history:
-		stats.best = maxi(stats.best, turn.points)
+		if LexifoldScoreNumber.compare(turn.points, stats.best) > 0:
+			stats.best = turn.points
 		for event in turn.events:
 			if event.kind == &"word":
 				stats.words += 1
@@ -327,6 +333,14 @@ func adopt_hint(hint: LexifoldPlacementDraft) -> bool:
 	return true
 
 
+func target_boon(action: String, target: String, revision: int) -> bool:
+	if not draft.placements.is_empty() or not run.target_boon(action, target, revision):
+		return false
+	state = run.read_state()
+	_recheck()
+	return true
+
+
 func activate_blessing(id: String, revision: int, ids: Array[int], letter: String, plane: int, slice: int) -> bool:
 	if not draft.placements.is_empty() or not run.activate_blessing(id, revision, ids, letter, plane, slice):
 		return false
@@ -344,6 +358,14 @@ func buy_exchange_item(item: String, revision: int) -> bool:
 	if not run.buy_exchange_item(item, revision):
 		return false
 	state = run.read_state()
+	updated.emit()
+	return true
+
+
+func start_next_stage() -> bool:
+	if not run.start_next_stage(state.revision):
+		return false
+	_refresh_turn()
 	updated.emit()
 	return true
 

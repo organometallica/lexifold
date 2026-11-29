@@ -112,3 +112,11 @@ Track the shared visual system, title and menu flow, audio, contextual guidance,
 M5.6 tracks feedback-driven Windows presentation, packaged verification, and an isolated Hoarder trial. Transposition remains deferred pending bag recipe provenance. See [M5.6 feedback revision](M5_6_FEEDBACK.md).
 
 M5.7 Windows alpha.4 implements New Run, summary export, companion and the XP Exchange. True Wildcards, full packaged and physical-device playthrough, listening and wider balance evaluation remain open. M6 has not started.
+
+M5.8 alpha.5 implements revised policy, cards, NEXI, Monogram, and Records. Packaged interactivity and physical devices remain verification follow-ups. M6 has not started.
+
+Alpha.6 is the M5.9 feature-frozen Windows playtest build. [Closeout disposition](M5_9_CLOSEOUT.md) tracks remaining human and physical verification. M6 requires approval.
+
+### M5.10 Ascension
+
+The scoped feature-freeze exception covers Infinite progression, exact scoring, catalog expansion, long-run UI, and a private Windows build. The verified implementation and limitations are tracked in [Infinite mode](INFINITE_MODE.md), [the catalog](BOON_CATALOG.md), and [Ascension balance](BALANCE_ASCENSION.md). Human acceptance and physical-device verification remain open. M6 requires explicit authorization.

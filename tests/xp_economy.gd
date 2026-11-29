@@ -54,6 +54,13 @@ func _run() -> void:
 	_check(copy.buy_exchange_item("reroll", state.revision) and run.buy_exchange_item("reroll", state.revision), "Reroll after resume")
 	_check(copy.save_bytes() == run.save_bytes(), "Reroll reproduces exact offers")
 	state = run.read_state()
+	var report := LexifoldPlaytestReport.collect(LexifoldPlaySession.new(run, rules), {})
+	var generated: Array = report.run.events.filter(func(event: Dictionary) -> bool: return event.action == &"reward_offer")
+	_check(report.schema == 2 and generated.size() == 3 and generated[0].reason == "stage" and
+		generated[1].reason == "added_slot" and generated[2].reason == "reroll" and
+		generated[2].choices.size() == 4 and generated[2].pools.size() == 4, "Structured report includes stage, slot and reroll offers")
+	_check(not generated[2].choices[0].has("targets") and not generated[2].has("rng"),
+		"Report excludes target IDs and RNG internals")
 	_check(Economy.price(state.economy, "reroll") == 18 and state.draw_rng.state == draws, "Reroll does not advance bag draws")
 	_check(run.buy_exchange_item("reservoir", state.revision), "Buy Reservoir")
 	var next := run.read_state()
@@ -105,7 +112,7 @@ func _capture(run: LexifoldRunController, rules: LexifoldRulesContent, lexicon: 
 		var source := ProjectSettings.globalize_path(saved)
 		var image := Image.load_from_file(source)
 		_check(image.get_size() == Vector2i(1080, 1350), "Actual 1080x1350 output")
-		_check(DirAccess.copy_absolute(source, ProjectSettings.globalize_path("res://builds/m57/sample-share.png")) == OK, "Copy sample export")
+		_check(DirAccess.copy_absolute(source, ProjectSettings.globalize_path("res://builds/%s/sample-share.png" % ("m59" if "--closeout" in OS.get_cmdline_user_args() else "m57"))) == OK, "Copy sample export")
 	screen.queue_free()
 	await process_frame
 
@@ -113,7 +120,7 @@ func _capture(run: LexifoldRunController, rules: LexifoldRulesContent, lexicon: 
 func _screen(name: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
-	_check(root.get_texture().get_image().save_png("res://builds/m57/%s.png" % name) == OK, "Capture " + name)
+	_check(root.get_texture().get_image().save_png("res://builds/%s/%s.png" % ["m59" if "--closeout" in OS.get_cmdline_user_args() else "m57", name]) == OK, "Capture " + name)
 
 
 func _check(ok: bool, label: String) -> void:

@@ -38,7 +38,7 @@ Consult the GDD for complete rules, exact effect timing, values and edge cases. 
 - Validate the complete maximal primary run and all changed secondary runs on all three axes, including the inactive plane. Deduplicate by canonical axis/start/end. Reject invalid moves without mutation.
 - The first valid placement includes the origin. Later primary words reuse an existing cube. Primary words have at least three letters; valid secondary runs may have two. Words may read in either direction along a legal axis. Canonical endpoints identify the physical run for scoring.
 - Score changed maximal runs only; never rescore unchanged words. Junction and Nexus milestones are earned once per cube lifetime. A direct transition to three axes can earn both milestones.
-- Use signed 64-bit integer score arithmetic. Keep explicit score events and apply modifiers in the GDD's specified order.
+- Use exact nonnegative score arithmetic. Keep native 64-bit integers in range and use the canonical Ascension representation for larger values. Keep explicit score events and apply modifiers in the GDD's specified order.
 - Preserve rack identity, blank assignments, supply-cycle accounting, reward choices, tool charges and RNG state. No hidden draw adjustments beyond those specified.
 - Standard is five stages of six turns, with stage targets, persistent board, four interstage reward opportunities and explicit win/loss states. Practice and Tutorial follow their own specified constraints.
 - Save all committed actions and pending offers. Resume must not duplicate scores, lose a committed move or permit reward rerolls.
@@ -143,6 +143,7 @@ Follow the roadmap and the six milestones specified in GDD Section 14:
 - M2.2 Direct interaction: bidirectional words, signed direct typing, viewport navigation and rotation preview.
 - M2.3 Interaction refinement: projected arrow direction, targeting, score feedback and Practice results. M3 requires human approval after evaluating this build.
 - M3 Run: follow the staged roadmap and the explicit approval gate after M3.0. The M3.1 work order approves baseline Standard progression and the Standard draw policy. The M3.2 work order approves the effect catalog, stage mastery and reward flow. The M3.3 work order authorizes deterministic search, Revelation and balance simulation. The M3.4 work order authorizes the expanded catalog, rarity rules and experimental eight-stage format. Preserve Classic. M4 requires explicit authorization. M3.4 human evaluation gates M4.
+- M5.10 Ascension is the scoped feature-freeze exception. Infinite is the default new-run format. Preserve the existing finite rules and save compatibility. Human Ascension acceptance and explicit authorization gate M6.
 - M4 Polish: art/audio, accessibility, platform performance and recovery QA.
 - M5 Playtest: versioned installable builds, release notes, feedback export and survey, no known blockers.
 

@@ -132,3 +132,11 @@ See [Presentation playtest](docs/PRESENTATION.md) for build and capture instruct
 See the [alpha.3 feedback revision](docs/M5_6_FEEDBACK.md) for display controls and local build instructions.
 
 Build alpha.4 with python tools/build_closed_alpha.py --xp. See the [XP economy](docs/XP_ECONOMY.md) and [shop catalog](docs/SHOP_CATALOG.md).
+
+Build Windows alpha.5 with python tools/build_closed_alpha.py --records. See the [feedback revision](docs/M5_8_REBALANCE.md) and [Records](docs/LOCAL_RECORDS.md).
+
+Build the feature-frozen alpha.6 with python tools/build_closed_alpha.py --freeze. See [M5.9 closeout](docs/M5_9_CLOSEOUT.md).
+
+## Ascension playtest
+
+Infinite is the default New Run format. Classic, Standard and Extended retain their earlier content and checkpoints. See [Infinite mode](docs/INFINITE_MODE.md), [the reward catalog](docs/BOON_CATALOG.md) and [the balance probe](docs/BALANCE_ASCENSION.md). Run godot_console --headless --path . --script tests/ascension.gd for the Ascension checks. Build alpha.7 locally with python tools/build_closed_alpha.py --ascension.

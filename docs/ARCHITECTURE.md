@@ -106,3 +106,11 @@ The Milestone 4 action routing, mobile interruption handling, Practice checkpoin
 M5.6 adds presentation-only urgency resources and display preferences. The Hoarder fixture carries optional checkpoint fields on the existing tile and run objects. See [M5.6 feedback revision](M5_6_FEEDBACK.md).
 
 M5.7 keeps shop transactions in the run controller and checkpoint. Presentation timing uses optional metadata and does not participate in scoring or RNG. See [run statistics](RUN_STATISTICS.md).
+
+Economy policy v2 and reward lockout are persisted checkpoint fields. [Local Records](LOCAL_RECORDS.md) uses an independent versioned store.
+
+The M5.9 HUD uses a viewport-local countdown driven by the authoritative stage allowance. The opt-in diagnostic schema 2 records generated reward sets.
+
+### M5.10 Ascension
+
+RulesContent owns generated targets and the versioned Infinite catalog. ScoreNumber centralizes exact wide arithmetic. The same effect evaluator drives visible previews, commit and solver rankings. RunCodec seals the format, effect state and pending offers. See [effect resolution](EFFECT_ARCHITECTURE.md) and [numeric representation](LARGE_NUMBER_SCORING.md).

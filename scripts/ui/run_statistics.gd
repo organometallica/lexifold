@@ -4,7 +4,7 @@ extends RefCounted
 static func build(state: LexifoldRunState, stage := -1) -> Dictionary:
 	var result := {"ms": 0, "timed": 0, "placement_ms": 0, "fastest": -1,
 		"slowest": 0, "primary": 0, "secondary": 0, "longest": "", "cells": 0,
-		"junctions": 0, "nexuses": 0, "best": 0, "turns": 0, "cubes": 0, "crowns": [], "blessings": 0, "purchases": 0, "boon_moves": {}}
+		"junctions": 0, "nexuses": 0, "best": 0, "largest_factor": 0, "turns": 0, "cubes": 0, "crowns": [], "blessings": 0, "purchases": 0, "boon_moves": {}, "monogram": {}}
 	var stage_by_turn := {}
 	for event in state.diagnostics:
 		if event.action in [&"placement", &"pass"]:
@@ -40,8 +40,22 @@ static func build(state: LexifoldRunState, stage := -1) -> Dictionary:
 		if stage >= 0 and stage_by_turn.get(turn.turn, -1) != stage:
 			continue
 		result.turns += 1
-		result.best = maxi(result.best, turn.points)
+		if LexifoldScoreNumber.compare(turn.points, result.best) > 0:
+			result.best = turn.points
+		var multiplier: Variant = 10000
+		var has_multiplier := false
 		for event in turn.events:
+			var scale := int(event.get("scale", 0))
+			if scale > 0:
+				has_multiplier = true
+				multiplier = LexifoldScoreNumber.divide(LexifoldScoreNumber.multiply(multiplier,
+					LexifoldScoreNumber.add(event.numerator, scale)), scale)
+			if event.get("label") == "Monogram":
+				var level: int = event.level
+				if not result.monogram.has(level):
+					result.monogram[level] = {"tiles": 0, "points": 0}
+				result.monogram[level].tiles += event.units
+				result.monogram[level].points += event.points
 			match event.kind:
 				&"junction": result.junctions += 1
 				&"nexus": result.nexuses += 1
@@ -54,6 +68,8 @@ static func build(state: LexifoldRunState, stage := -1) -> Dictionary:
 					if word.length() > result.longest.length() or (word.length() == result.longest.length() and word < result.longest):
 						result.longest = word
 						result.cells = event.cells.size()
+		if has_multiplier and LexifoldScoreNumber.compare(multiplier, result.largest_factor) > 0:
+			result.largest_factor = multiplier
 	for row in state.timing:
 		if row.placement and (stage < 0 or row.stage == stage):
 			placements += 1

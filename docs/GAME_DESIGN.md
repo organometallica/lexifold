@@ -599,3 +599,11 @@ Milestone 4 desktop simulations and physical release verification are tracked se
 The [M5.6 feedback revision](M5_6_FEEDBACK.md) specifies the stage urgency presentation and isolated tile-economy trial; ordinary scoring and reward pools retain their existing rules.
 
 M5.7 authorizes run-local XP and interstage Exchange for newly configured runs. See [XP economy](XP_ECONOMY.md).
+
+The [M5.8 revision](M5_8_REBALANCE.md) confirms two-letter dictionary-valid secondary words, introduces Monogram and revises new-run shop and Blessing balance.
+
+The gameplay feature set is frozen at M5.9. Existing mechanics may be verified and corrected; experimental ideas remain deferred.
+
+### Authorized M5.10 Ascension revision
+
+Infinite is the default new-run format. Its six-turn stages use the Extended targets through Stage 8, then exact deterministic difficulty scaling. Infinite can end in defeat or confirmed retirement. Classic, Standard, Extended, Practice and Tutorial keep their existing format-specific rules. Only Abbreviation changes primary length in Infinite, through the authoritative validator and solver. See [Infinite mode](INFINITE_MODE.md) and [the reward catalog](BOON_CATALOG.md) for the scoped revisions.

@@ -7,5 +7,11 @@
   "amplifier": [50,75],
   "reservoir": [20,20],
   "reroll": [12,6],
+  "revision_2": {
+    "letter_pack": [25,5], "blank_pack": [50,2], "catalyst_pack": [65,2],
+    "slots": [60,100,150], "amplifier": [125,190], "reservoir": [50,50], "reroll": [30,15],
+    "blessing_escalation": 1, "monogram_points": [2,3,4],
+    "consonants": "BCDFGHJKLMNPQRSTVWXYZ"
+  },
   "rack_boons": ["reserve_rack","steward"]
 }

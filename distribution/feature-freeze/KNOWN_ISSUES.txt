@@ -1,0 +1,2 @@
+Windows playtest. A full packaged human run, audio listening and physical controller/touch checks remain open.
+Non-Windows platform verification is pending. Supplied WAVs with unclear redistribution rights are excluded.

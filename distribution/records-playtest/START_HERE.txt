@@ -1,0 +1,7 @@
+LEXIFOLD 0.1.0-alpha.5
+Extract the ZIP and start Lexifold.exe.
+Start a new run to try the revised shop. You can buy one permanent upgrade per intermission.
+Select a reward card, then confirm with Select Boon. Start Next Stage when ready.
+Records ranks local results by difficulty, run format and ruleset.
+NEXI alerts you when your stage target is at risk. Drag her or adjust her settings.
+Continue Run resumes committed progress under its saved rules.

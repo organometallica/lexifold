@@ -100,7 +100,7 @@ func _walk(cell: Vector3i, axis: int, depth: int, first: int, last: int, used: i
 	if not _step():
 		return
 	var fixed := _state.board.tile_at(cell) if has_next else null
-	if fixed == null and anchored and used != 0 and depth >= _rules.number("primary_min_length") \
+	if fixed == null and anchored and used != 0 and depth >= _rules.primary_minimum(_state) \
 			and _words[first].length() == depth:
 		_emit(axis)
 	if _halt or not has_next or depth >= _lexicon.search_max_length:
@@ -182,7 +182,8 @@ func _emit(axis: int) -> void:
 	if _mode in [Mode.USEFUL, Mode.HIGH_SCORE]:
 		_moves.append(move)
 		_moves.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return a.evaluation.total > b.evaluation.total if a.evaluation.total != b.evaluation.total \
+			var by_score := LexifoldScoreNumber.compare(a.evaluation.total, b.evaluation.total)
+			return by_score > 0 if by_score != 0 \
 				else a.ordinal < b.ordinal)
 		if _limit > 0 and _moves.size() > _limit:
 			_moves.pop_back()

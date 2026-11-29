@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Score := preload("res://scripts/core/score_number.gd")
 const Mode := LexifoldRunState.Mode
 const Phase := LexifoldRunState.Phase
 const Solver := preload("res://scripts/core/placement_solver.gd")
@@ -8,6 +9,8 @@ const DIFFICULTIES := ["easy", "normal", "hard"]
 
 var _rules: LexifoldRulesContent
 var _lexicon: LexifoldLexicon
+var _revised := false
+var _horizon := 15
 var _xp_enabled := false
 var _shop_priority: Array[String] = []
 var _prefer_upgrades := false
@@ -21,10 +24,15 @@ func _initialize() -> void:
 	for token in OS.get_cmdline_user_args():
 		var key := token.get_slice("=", 0).trim_prefix("--")
 		options[key] = token.get_slice("=", 1) if "=" in token else true
-	_xp_enabled = options.has("xp")
+	_revised = options.has("revised")
+	_xp_enabled = _revised or options.has("xp")
 	if options.has("shop"):
 		_shop_priority.assign(String(options.shop).split(",", false))
 	var format: String = options.get("format", "classic")
+	if format == "infinite":
+		_revised = true
+		_xp_enabled = true
+	_horizon = clampi(int(options.get("horizon", "15")), 1, 1000)
 	_rules = _rules.formatted(format)
 	if _rules == null:
 		printerr("Unknown run format")
@@ -56,6 +64,18 @@ func _initialize() -> void:
 		printerr("Invalid simulation options")
 		quit(1)
 		return
+	if options.has("growth"):
+		var phases := String(options.growth).split(",", false)
+		if not _rules.is_infinite() or chosen == "all" or phases.size() != _rules.infinite.stage_ends.size() + 1:
+			printerr("A growth variant requires Infinite, one difficulty, and one percentage per phase")
+			quit(1)
+			return
+		for phase in phases.size():
+			if not phases[phase].is_valid_int() or int(phases[phase]) <= 100 or int(phases[phase]) > 1000:
+				printerr("Growth percentages must be within 101–1000")
+				quit(1)
+				return
+			_rules.infinite.growth_percent[DIFFICULTIES.find(chosen)][phase] = int(phases[phase])
 	var strategies := STRATEGIES if strategy == "all" else [strategy]
 	var difficulties := DIFFICULTIES if chosen == "all" else [chosen]
 	if options.has("targets"):
@@ -82,7 +102,7 @@ func _initialize() -> void:
 				quit(1)
 				return
 			_rules.draw_policy.strength[DIFFICULTIES.find(chosen)][index] = int(strengths[index])
-	for key in ["boons", "blessings"]:
+	for key in ["boons", "blessings", "enchantments"]:
 		if options.has(key):
 			var allowed: PackedStringArray = String(options[key]).split(",", false)
 			for id in _rules.roguelike[key].keys():
@@ -100,9 +120,9 @@ func _initialize() -> void:
 				quit(1)
 				return
 			_starting_boons.append(id)
-	print(JSON.stringify({"kind": "settings", "xp_enabled": _xp_enabled, "shop_priority": _shop_priority, "format": format, "prefer_upgrades": _prefer_upgrades, "starting_boons": _starting_boons, "reward_exclusions": _rules.reward_exclusions, "seed": seed_start, "count": count, "strategies": strategies,
+	print(JSON.stringify({"kind": "settings", "xp_enabled": _xp_enabled, "revised": _revised, "shop_priority": _shop_priority, "format": format, "prefer_upgrades": _prefer_upgrades, "starting_boons": _starting_boons, "reward_exclusions": _rules.reward_exclusions, "seed": seed_start, "count": count, "strategies": strategies,
 		"difficulties": difficulties, "budget": budget, "use_powers": not options.has("no-powers"), "enchant_first": options.has("enchant-first"), "limit": limit, "stages": _rules.stages,
-		"strengths": _rules.draw_policy.strength, "boons": _rules.roguelike.boons.keys(),
+		"horizon": _horizon if _rules.is_infinite() else 0, "growth": _rules.infinite.get("growth_percent", []), "strengths": _rules.draw_policy.strength, "boons": _rules.roguelike.boons.keys(),
 		"blessings": _rules.roguelike.blessings.keys(), "dictionary": _lexicon.hash,
 		"rules": _rules.hash, "stage_hash": _rules.stage_hash, "draw_hash": _rules.draw_policy.hash,
 		"effects": _rules.roguelike_hash, "word_modifier": _rules.word_bonus_hash}))
@@ -118,7 +138,7 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 		limit: int, trace: bool, use_powers: bool, enchant_first: bool) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var agent_rng := LexifoldStableRng.new(seed_value, 17)
-	var run := LexifoldRunController.start(seed_value, _rules, _lexicon, Mode.STANDARD, difficulty, true, true, _xp_enabled)
+	var run := LexifoldRunController.start(seed_value, _rules, _lexicon, Mode.STANDARD, difficulty, true, true, _xp_enabled, _revised)
 	if not _starting_boons.is_empty():
 		var seeded_state := run.read_state()
 		seeded_state.boons = _starting_boons.duplicate()
@@ -128,15 +148,22 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 	var searches := {"found": 0, "none": 0, "incomplete": 0, "bounded_found": 0, "us": 0, "nodes": 0}
 	var action_trace: Array[Dictionary] = []
 	var expansions := 0
+	var horizon_reached := false
 	while true:
 		var state := run.read_state()
 		match state.phase:
 			Phase.STAGE_RESULT:
+				if _rules.is_infinite() and state.stage_index + 1 >= _horizon and (state.stage_saved or Score.compare(state.stage_score, run.stage_target()) >= 0):
+					horizon_reached = true
+					break
 				run.advance_stage_result(state.revision)
 			Phase.REWARD:
 				for item in _shop_priority:
 					if run.buy_exchange_item(item, state.revision):
 						state = run.read_state()
+				if state.economy.get("reward_locked", false):
+					run.start_next_stage(state.revision)
+					continue
 				var pick := _reward_index(state.pending_offers, strategy, enchant_first)
 				var offer := state.pending_offers[pick]
 				run.choose_reward(pick, offer.targets[0] if offer.kind == "enchantment" else 0, state.revision)
@@ -154,7 +181,7 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 					Solver.Status.EXHAUSTIVE_NONE: searches.none += 1
 					_: searches.incomplete += 1
 				if result.moves.is_empty():
-					if not state.exchange_used and run.exchange(_replacement_ids(state), state.revision):
+					if run.exchanges_left() > 0 and run.exchange(_replacement_ids(state), state.revision):
 						continue
 					if strategy == "resource" and use_powers and run.activate_blessing("renewal",
 							state.revision, _replacement_ids(state)):
@@ -162,8 +189,8 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 					run.pass_turn(state.revision)
 					continue
 				var move: Dictionary = _pick(result.moves, state, strategy, agent_rng)
-				if strategy == "resource" and use_powers and move.evaluation.total >= 18 and \
-						state.stage_score < run.stage_target() and state.insight >= 4:
+				if strategy == "resource" and use_powers and Score.compare(move.evaluation.total, 18) >= 0 and \
+						Score.compare(state.stage_score, run.stage_target()) < 0 and state.insight >= run.blessing_cost("amplification"):
 					run.activate_blessing("amplification", state.revision)
 					state = run.read_state()
 				var award := run.confirm(move.draft, state.revision)
@@ -202,12 +229,13 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 		ends += int(contacts == 1)
 		for axis in 3:
 			longest_line = maxi(longest_line, final.board.run_at(cell, axis).spelling.length())
-	result.merge({"kind": "run", "format": _rules.run_format, "dimensions": [dims.x, dims.y, dims.z],
+	result.merge({"kind": "run", "format": _rules.run_format, "horizon_reached": horizon_reached,
+		"outcome": "HORIZON" if horizon_reached else Phase.keys()[final.phase], "dimensions": [dims.x, dims.y, dims.z],
 		"volume": volume, "density": float(final.board.size()) / maxi(1, volume), "branch_points": branching,
 		"branch_ends": ends, "longest_line": longest_line, "expansion_tiles": expansions,
 		"checkpoint_bytes": run.save_bytes().size(), "seed": seed_value, "difficulty": DIFFICULTIES[difficulty], "strategy": strategy,
 		"score": final.total_score, "turns": final.turn.index, "stage": final.stage_index + 1, "cubes": final.board.size(),
-		"outcome": Phase.keys()[final.phase], "search": searches, "runtime_us": Time.get_ticks_usec() - started,
+		"search": searches, "runtime_us": Time.get_ticks_usec() - started,
 		"replay_sha256": Marshalls.raw_to_base64(run.save_bytes()).sha256_text()})
 	if trace:
 		result["placements"] = action_trace
@@ -218,7 +246,7 @@ func _play(seed_value: int, difficulty: int, strategy: String, budget: int,
 func _summary(state: LexifoldRunState) -> Dictionary:
 	var summary := {"exchanges": 0, "passes": 0, "scores": [], "stages": [], "boons": state.boons,
 		"rewards": {}, "blessings": {}, "insight_in": 0, "insight_out": 0,
-		"junctions": 0, "nexuses": 0, "rack_vowels": [0, 0, 0, 0, 0, 0, 0, 0],
+		"junctions": 0, "nexuses": 0, "rack_vowels": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 		"rare_used": 0, "effects": {}, "effect_points": {}, "effect_points_by_stage": {}, "reward_offers": {},
 		"upgrades": {}, "words_by_length": {}, "letter_use": {}, "immaturity_bonus": 0}
 	for turn in state.score_history:
@@ -315,24 +343,24 @@ func _pick(moves: Array[Dictionary], state: LexifoldRunState, strategy: String,
 	if strategy == "random":
 		return moves[rng.below(moves.size())]
 	var best := moves[0]
-	var best_rank := -1
+	var best_rank: Variant = 0
 	var bounds := state.board.bounds()
 	for move in moves:
 		var evaluation: LexifoldMoveEvaluation = move.evaluation
-		var rank := evaluation.total
+		var rank: Variant = evaluation.total
 		match strategy:
 			"architect":
 				for event in evaluation.score_events:
-					rank += 30 if event.kind == &"nexus" else (12 if event.kind == &"junction" else 0)
+					rank = Score.add(rank, 30 if event.kind == &"nexus" else (12 if event.kind == &"junction" else 0))
 				for cell in evaluation.new_tiles:
-					rank += 6 - state.board.neighbors(cell, evaluation.new_tiles).size()
+					rank = Score.add(rank, 6 - state.board.neighbors(cell, evaluation.new_tiles).size())
 			"lexicographer":
-				rank += 5 * evaluation.primary.cells().size() + 2 * evaluation.new_tiles.size()
+				rank = Score.add(rank, 5 * evaluation.primary.cells().size() + 2 * evaluation.new_tiles.size())
 			"frontier":
 				for cell in evaluation.new_tiles:
 					if bounds.is_empty() or cell != cell.clamp(bounds[0], bounds[1]):
-						rank += 8
-		if rank > best_rank:
+						rank = Score.add(rank, 8)
+		if Score.compare(rank, best_rank) > 0:
 			best_rank = rank
 			best = move
 	return best

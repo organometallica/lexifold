@@ -321,7 +321,22 @@ func _gui_input(event: InputEvent) -> void:
 				_hover_cell = hover
 				_draw_grid()
 
-	elif event is InputEventScreenTouch:
+	elif route_touch_camera(event):
+		accept_event()
+	elif event is InputEventMagnifyGesture:
+		zoom_by(1.0 / event.factor)
+		accept_event()
+
+
+func seed_touch_camera(first: int, first_point: Vector2, second: int, second_point: Vector2) -> void:
+	cancel_pointer()
+	_touches[first] = first_point
+	_touches[second] = second_point
+	_dragging = true
+
+
+func route_touch_camera(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _touches.is_empty():
 				_pointer_start = event.position
@@ -331,8 +346,8 @@ func _gui_input(event: InputEvent) -> void:
 			_touches[event.index] = event.position
 		elif _touches.erase(event.index) and not event.canceled and not _dragging:
 			_pick(event.position)
-		accept_event()
-	elif event is InputEventScreenDrag and _touches.has(event.index):
+		return true
+	if event is InputEventScreenDrag and _touches.has(event.index):
 		var previous := _touches[event.index]
 		_touches[event.index] = event.position
 		if _touches.size() == 2:
@@ -344,13 +359,12 @@ func _gui_input(event: InputEvent) -> void:
 					zoom_by(old_distance / new_distance)
 					pan_by(event.relative * 0.5)
 					break
-		elif _touches.size() == 1 and (_dragging or event.position.distance_to(_pointer_start) > 10):
+		elif _touches.size() == 1 and (_dragging or _can_orbit_from_start()) and \
+				(_dragging or event.position.distance_to(_pointer_start) > 10.0):
 			_dragging = true
 			orbit(event.relative)
-		accept_event()
-	elif event is InputEventMagnifyGesture:
-		zoom_by(1.0 / event.factor)
-		accept_event()
+		return true
+	return false
 
 
 func _can_orbit_from_start() -> bool:

@@ -129,6 +129,24 @@ var _details_button: Button
 var _details_space: Control
 var _compact_layout := false
 var _sidebar: VBoxContainer
+var _body: HBoxContainer
+var _view_tool_bar: HBoxContainer
+var _view_display_bar: HBoxContainer
+var _touch_dock: HBoxContainer
+var _touch_status: Label
+var _document_pending := false
+var _board_tools_button: Button
+var _board_tools_drawer: PanelContainer
+var _board_tools_content: VBoxContainer
+var _preview_actions: VBoxContainer
+var _progress_scroll: ScrollContainer
+var _progress_card: PanelContainer
+var _phone_layout := false
+var _mobile_layout := false
+var mobile_short_edge_override := 0.0
+var _reward_target_id := 0
+var _reward_deck_scroll := 0
+var _reward_scroll: ScrollContainer
 var _slice_previous: Button
 var _slice_next: Button
 var _axis_button: Button
@@ -176,6 +194,8 @@ var _touch_start := Vector2.ZERO
 var _touch_tile: Dictionary = {}
 var _touch_preview: Control
 var _touch_blocked := false
+var _touch_camera_transfer := false
+var _touch_latest := Vector2.ZERO
 var _touch_rack_slot := -1
 var _pad_direction := Vector2i.ZERO
 var _exchange_dialog: ConfirmationDialog
@@ -225,6 +245,8 @@ var _fixture: int = -1
 
 
 func _ready() -> void:
+	if OS.has_feature("mobile") or mobile_short_edge_override > 0.0:
+		input_device = "touch"
 	_score_config = JSON.parse_string(FileAccess.get_file_as_string("res://data/score_feedback.json"))
 	theme = _make_theme()
 	_audio = PresentationAudio.new()
@@ -260,6 +282,7 @@ func _ready() -> void:
 	_display_preferences.configure(get_window(), settings_path)
 	get_window().size_changed.connect(_layout_for_window)
 	_layout_for_window()
+	_layout_for_window.call_deferred()
 	_game_page.hide()
 	_menu_page.show()
 
@@ -413,6 +436,9 @@ func _begin_session(run: LexifoldRunController) -> void:
 	_terminal_seen = false
 	_exchange_page = false
 	_selected_reward.clear()
+	_reward_target_id = 0
+	_reward_deck_scroll = 0
+	_board_tools_drawer.hide()
 	_turn_started = -1
 	_active_turn_ms = 0
 	_timed_turn = -1
@@ -653,6 +679,7 @@ func _build_game() -> void:
 	_boon_scroll.add_child(_boon_strip)
 	_boon_scroll.hide()
 	var body := HBoxContainer.new()
+	_body = body
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 12)
 	page.add_child(body)
@@ -661,6 +688,7 @@ func _build_game() -> void:
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(play)
 	var tools := HBoxContainer.new()
+	_view_tool_bar = tools
 	_plane_heading = _text(tools, "", 16, INK)
 	_plane_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slice_previous = _button(tools, "‹", func() -> void: _slice_step(-1), "Previous slice ([)")
@@ -701,6 +729,7 @@ func _build_game() -> void:
 	view.transition_finished.connect(_refresh)
 	view.camera_changed.connect(_refresh)
 	var aids := HBoxContainer.new()
+	_view_display_bar = aids
 	view.add_child(aids)
 	aids.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	aids.offset_left = 10
@@ -740,6 +769,7 @@ func _build_game() -> void:
 	_score_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sidebar.add_child(_score_panel)
 	var score := _inside(_score_panel, 15)
+	_preview_actions = score
 	_build_guidance()
 	_preview_title = _text(score, "Placement", 19, INK)
 	_status = _text(score, "", 16, MINT)
@@ -802,7 +832,41 @@ func _build_game() -> void:
 	var rack := HFlowContainer.new()
 	rack.alignment = FlowContainer.ALIGNMENT_CENTER
 	rack.add_theme_constant_override("separation", 6)
-	rack_body.add_child(rack)
+	var rack_row := HBoxContainer.new()
+	rack_row.add_theme_constant_override("separation", 8)
+	rack_body.add_child(rack_row)
+	rack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rack_row.add_child(rack)
+	_touch_status = _text(rack_body, "", 14, INK)
+	_touch_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_touch_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_touch_status.hide()
+	_touch_dock = HBoxContainer.new()
+	_touch_dock.add_theme_constant_override("separation", 6)
+	_touch_dock.hide()
+	rack_row.add_child(_touch_dock)
+	_board_tools_button = _button(_touch_dock, "Board tools", _toggle_board_tools, "Minimap, letter finder and move breakdown")
+	_board_tools_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(_touch_dock, "Cancel draft", _clear).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_board_tools_drawer = PanelContainer.new()
+	_board_tools_drawer.add_theme_stylebox_override("panel", _style(Color("#162b3a"), Color("#427384"), 9))
+	view.add_child(_board_tools_drawer)
+	_board_tools_drawer.z_index = 6
+	_board_tools_drawer.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	_board_tools_drawer.offset_left = -360
+	_board_tools_drawer.offset_top = 60
+	_board_tools_drawer.offset_bottom = -54
+	_board_tools_drawer.offset_right = -8
+	var drawer_scroll := ScrollContainer.new()
+	drawer_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_board_tools_drawer.add_child(drawer_scroll)
+	_board_tools_content = VBoxContainer.new()
+	_board_tools_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	drawer_scroll.add_child(_board_tools_content)
+	_button(_board_tools_content, "Close board tools", _toggle_board_tools)
+	_board_tools_drawer.hide()
+	for control in _touch_dock.get_children():
+		control.custom_minimum_size.y = 56
 	for slot in LexifoldRulesContent.MAX_RACK_CAPACITY if _rules != null else 0:
 		var face := LexifoldLetterTileButton.new()
 		rack.add_child(face)
@@ -862,7 +926,7 @@ func _update_boon_strip() -> void:
 	for child in _boon_strip.get_children():
 		_boon_strip.remove_child(child)
 		child.queue_free()
-	_boon_scroll.visible = not _shown_boons.is_empty()
+	_boon_scroll.visible = not _phone_layout and not _shown_boons.is_empty()
 	for id in _shown_boons:
 		var level := session.state.boon_level(id)
 		var description := _active_boon_description(id, level)
@@ -1037,8 +1101,8 @@ func _update_hint_ui() -> void:
 		for placement in hint.placements:
 			var tile := session.state.rack.tile_by_id(placement.tile_id)
 			rack.append(tile.letter if not tile.is_blank else "blank→" + placement.blank_letter)
-		_hint_text.text = "REVELATION · %s · +%d\nSlice %d · %s%s · reuse %s · rack %s" % [
-			evaluated.primary.spelling, evaluated.total, hint.slice, "+" if hint.reading_sign > 0 else "−",
+		_hint_text.text = "REVELATION · %s · +%s\nSlice %d · %s%s · reuse %s · rack %s" % [
+			evaluated.primary.spelling, Score.format(evaluated.total), hint.slice, "+" if hint.reading_sign > 0 else "−",
 			_axis(hint.axis), ", ".join(reused) if not reused.is_empty() else "none", ", ".join(rack)]
 		_hint_go.visible = hint.slice != session.draft.slice
 
@@ -1074,10 +1138,12 @@ func _build_progress_overlay() -> void:
 	var center := CenterContainer.new()
 	_progress_overlay.add_child(center)
 	var card := PanelContainer.new()
+	_progress_card = card
 	card.custom_minimum_size.x = 475
 	card.add_theme_stylebox_override("panel", _style(Color("#203a42"), MINT, 12))
 	center.add_child(card)
 	var scroll := ScrollContainer.new()
+	_progress_scroll = scroll
 	scroll.custom_minimum_size = Vector2(795, 525)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
@@ -1262,6 +1328,12 @@ func _save_share_image(lines: Array, status: Label) -> String:
 	var image := canvas.get_texture().get_image()
 	var folder := "user://share_images"
 	var path := folder + "/lexifold-%d.png" % Time.get_ticks_usec()
+	if OS.has_feature("android"):
+		var bytes := image.save_png_to_buffer()
+		canvas.queue_free()
+		_share_pending = false
+		_save_android_document("lexifold-run.png", "*.png;PNG image;image/png", bytes, status)
+		return ""
 	var ok := DirAccess.make_dir_recursive_absolute(folder) == OK and image.save_png(path) == OK
 	canvas.queue_free()
 	_share_pending = false
@@ -1404,7 +1476,8 @@ func _build_reward_cards(state: LexifoldRunState) -> void:
 	_progress_box.add_child(scroll)
 	var row := Control.new()
 	var width := 230.0
-	var stride := width if state.pending_offers.size() <= 3 else 174.0
+	var stride := width if _mobile_layout or state.pending_offers.size() <= 3 else 174.0
+	_reward_scroll = scroll
 	row.custom_minimum_size = Vector2(width + stride * maxi(0, state.pending_offers.size() - 1), 166)
 	scroll.add_child(row)
 	var target := OptionButton.new()
@@ -1416,9 +1489,14 @@ func _build_reward_cards(state: LexifoldRunState) -> void:
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var choose := func(index: int) -> void:
 		var offer: Dictionary = state.pending_offers[index]
+		if _selected_reward != offer:
+			_reward_target_id = 0
 		_selected_reward = offer.duplicate(true)
 		for i in cards.size():
 			cards[i].set_pressed_no_signal(i == index)
+			if _mobile_layout:
+				var caption := String(cards[i].get_meta("label"))
+				cards[i].text = caption + "\n✓ Selected" if i == index else caption
 			cards[i].z_index = 2 if i == index else 0
 		detail.text = _rules.roguelike.enchantments[offer.id] if offer.kind == "enchantment" else _reward_description(offer)
 		target.clear()
@@ -1429,7 +1507,9 @@ func _build_reward_cards(state: LexifoldRunState) -> void:
 				var tile := state.rack.tile_by_id(id)
 				if tile != null:
 					target.add_item("%s · %d points" % [tile.letter, tile.printed_value], id)
-		confirm.disabled = target.visible
+			var retained := target.get_item_index(_reward_target_id)
+			target.select(maxi(0, retained))
+		confirm.disabled = target.visible and target.get_selected_id() == 0
 	for index in state.pending_offers.size():
 		var offer: Dictionary = state.pending_offers[index]
 		var card := Button.new()
@@ -1443,6 +1523,7 @@ func _build_reward_cards(state: LexifoldRunState) -> void:
 			emblem, category.capitalize(), rank, emblem, name_text, strategy]
 		if offer.kind == "upgrade":
 			card.text += "\nLevel %d → %d" % [offer.level - 1, offer.level]
+		card.set_meta("label", card.text)
 		card.position = Vector2(index * stride, 4)
 		card.size = Vector2(width - 5, 153)
 		card.toggle_mode = true
@@ -1462,7 +1543,13 @@ func _build_reward_cards(state: LexifoldRunState) -> void:
 	_progress_box.add_child(target)
 	target.hide()
 	_progress_box.add_child(confirm)
-	target.item_selected.connect(func(index: int) -> void: confirm.disabled = index <= 0)
+	if _mobile_layout:
+		target.custom_minimum_size.y = 56
+		confirm.custom_minimum_size.y = 56
+		scroll.set_deferred("scroll_horizontal", _reward_deck_scroll)
+	target.item_selected.connect(func(index: int) -> void:
+		_reward_target_id = target.get_item_id(index)
+		confirm.disabled = _reward_target_id == 0)
 	confirm.pressed.connect(func() -> void:
 		var index := state.pending_offers.find(_selected_reward)
 		var tile := target.get_selected_id() if target.visible else 0
@@ -1499,6 +1586,8 @@ func _write_intermission_progress(state: LexifoldRunState) -> void:
 
 
 func _switch_exchange(value: bool) -> void:
+	if value and is_instance_valid(_reward_scroll):
+		_reward_deck_scroll = _reward_scroll.scroll_horizontal
 	_exchange_page = value
 	_progress_revision = -1
 	_show_progress()
@@ -1530,6 +1619,8 @@ func _show_exchange_inventory(state: LexifoldRunState) -> void:
 			reason = "Stage upgrade used"
 		elif id == "reroll" and state.economy.get("reward_locked", false):
 			reason = "Reward locked"
+		if cost >= 0 and Score.compare(cost, Economy.balance(state.economy)) > 0:
+			reason += " · Insufficient XP"
 		var button := _button(_progress_box, "%s · %s" % [goods[id], reason], func() -> void:
 			_ask("Confirm purchase", "%s for %d XP?" % [goods[id], cost], func() -> void:
 				if id == "reroll":
@@ -1538,6 +1629,10 @@ func _show_exchange_inventory(state: LexifoldRunState) -> void:
 					_audio.cue("reward")
 				elif session.run.checkpoint_error != OK:
 					_show_checkpoint_failure()))
+		if _mobile_layout:
+			button.custom_minimum_size.y = 56
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.disabled = cost < 0 or Score.compare(cost, Economy.balance(state.economy)) > 0
 	back.grab_focus()
 
@@ -1782,7 +1877,7 @@ func _show_playtest_report() -> void:
 	if _playtest_dialog == null:
 		_playtest_dialog = ConfirmationDialog.new()
 		_playtest_dialog.title = "Inspect playtest report"
-		_playtest_dialog.ok_button_text = "Save local report"
+		_playtest_dialog.ok_button_text = "Save report to device" if OS.has_feature("android") else "Save local report"
 		_playtest_dialog.transient = true
 		_playtest_dialog.exclusive = true
 		add_child(_playtest_dialog)
@@ -1798,11 +1893,49 @@ func _show_playtest_report() -> void:
 		_playtest_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_playtest_dialog.dialog_hide_on_ok = false
 		_playtest_dialog.confirmed.connect(func() -> void:
+			if OS.has_feature("android"):
+				_save_android_document("lexifold-playtest.json", "*.json;JSON report;application/json",
+					_playtest_text.text.to_utf8_buffer(), _playtest_status)
+				return
 			var path := LexifoldPlaytestReport.save_local(_playtest_text.text)
 			_playtest_status.text = "Could not save the report." if path.is_empty() else "Saved to " + path)
 	_playtest_status.text = ""
 	_playtest_text.text = JSON.stringify(LexifoldPlaytestReport.collect(session, _availability), "  ")
 	_playtest_dialog.popup_centered(Vector2i(600, 420))
+
+
+func _save_android_document(filename: String, filter: String, bytes: PackedByteArray, status: Label) -> void:
+	if _document_pending or not is_instance_valid(status):
+		return
+	if bytes.is_empty() or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		status.text = "The Android file picker is unavailable."
+		return
+	_document_pending = true
+	status.text = "Choose where to save the file."
+	var complete := func(accepted: bool, paths: PackedStringArray, _filter: int) -> void:
+		_document_pending = false
+		var message := "Export cancelled."
+		if accepted:
+			var saved := not paths.is_empty() and _write_document(paths[0], bytes)
+			message = "Saved to the location you chose." if saved else "Could not write the selected file."
+		if is_instance_valid(status):
+			status.text = message
+	var error := DisplayServer.file_dialog_show("Save Lexifold export", "", filename, false,
+		DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, PackedStringArray([filter]), complete)
+	if error != OK:
+		_document_pending = false
+		status.text = "Could not open the Android file picker."
+
+
+static func _write_document(path: String, bytes: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var written := file.store_buffer(bytes)
+	file.flush()
+	var saved := written and file.get_error() == OK
+	file.close()
+	return saved
 
 
 func _build_dialogs() -> void:
@@ -1953,23 +2086,76 @@ func _build_dialogs() -> void:
 	_inspect.add_child(_inspect_text)
 
 
+func _toggle_board_tools() -> void:
+	if not _phone_layout:
+		return
+	_board_tools_drawer.visible = not _board_tools_drawer.visible
+	_board_tools_button.text = "Close tools" if _board_tools_drawer.visible else "Board tools"
+	if not _board_tools_drawer.visible:
+		_finder_panel.hide()
+	_refresh()
+
+
+static func _safe_insets(window_rect: Rect2i, safe: Rect2i, logical_size: Vector2) -> Vector4i:
+	if not safe.has_area() or not window_rect.has_area():
+		return Vector4i.ZERO
+	var ratio := logical_size / Vector2(window_rect.size)
+	var start := Vector2((safe.position - window_rect.position).max(Vector2i.ZERO)) * ratio
+	var end := Vector2((window_rect.end - safe.end).max(Vector2i.ZERO)) * ratio
+	return Vector4i(ceili(start.x), ceili(start.y), ceili(end.x), ceili(end.y))
+
+
 func _layout_for_window() -> void:
 	var window_size := get_window().size
 	if _title_view != null:
 		_menu_page.anchor_right = 0.48 if float(window_size.x) / maxf(1.0, window_size.y) >= 1.45 else 1.0
+	_mobile_layout = OS.has_feature("mobile") or mobile_short_edge_override > 0.0
+	var short_edge := mobile_short_edge_override
+	if short_edge <= 0.0:
+		var dpi := DisplayServer.screen_get_dpi()
+		short_edge = minf(window_size.x, window_size.y) * 160.0 / maxf(dpi, 160.0)
+	var phone := _mobile_layout and short_edge < 600.0
+	if phone != _phone_layout:
+		_phone_layout = phone
+		_sidebar.reparent(_board_tools_content if phone else _body, false)
+		confirm_button.reparent(_touch_dock if phone else _preview_actions, false)
+		confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		confirm_button.custom_minimum_size.y = 56 if phone else 44
+		_touch_dock.visible = phone
+		_touch_status.visible = phone
+		_finder_panel.z_index = 7 if phone else 2
+		_board_tools_drawer.hide()
+		_board_tools_button.text = "Board tools"
+		_boon_scroll.visible = not phone and not _shown_boons.is_empty()
+		_score_total.add_theme_font_size_override("font_size", 28 if phone else 38)
+	var primary_target := clampf(ceilf(size.y * 48.0 / maxf(short_edge, 1.0)), 48.0, 96.0) if _mobile_layout else 44.0
+	for control in _touch_dock.get_children():
+		control.custom_minimum_size.y = primary_target
+	var rack_target := primary_target
+	if phone:
+		rack_target = clampf((size.x - 430.0) / LexifoldRulesContent.MAX_RACK_CAPACITY, 48.0, primary_target)
+	for tile_button in rack_buttons:
+		tile_button.custom_minimum_size = Vector2(rack_target, primary_target) if _mobile_layout else Vector2(54, 57)
+	confirm_button.custom_minimum_size.y = primary_target
+	if _mobile_layout:
+		var available := size - Vector2(56, 48)
+		_progress_scroll.custom_minimum_size = Vector2(maxf(320, available.x), clampf(available.y, 320, 640))
+		_progress_card.custom_minimum_size.x = 0
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
-		var safe := DisplayServer.get_display_safe_area()
-		if safe.has_area():
-			var origin := get_window().position
-			var ratio := _game_page.size / Vector2(window_size)
-			var start := Vector2((safe.position - origin).max(Vector2i.ZERO)) * ratio
-			var end := Vector2((origin + window_size - safe.end).max(Vector2i.ZERO)) * ratio
-			var margin := _game_page as MarginContainer
-			margin.add_theme_constant_override("margin_left", 16 + ceili(start.x))
-			margin.add_theme_constant_override("margin_top", 16 + ceili(start.y))
-			margin.add_theme_constant_override("margin_right", 16 + ceili(end.x))
-			margin.add_theme_constant_override("margin_bottom", 16 + ceili(end.y))
-	var compact := window_size.x < 1000 or (OS.has_feature("mobile") and window_size.y < 800)
+		var insets := _safe_insets(Rect2i(get_window().position, window_size),
+			DisplayServer.get_display_safe_area(), size)
+		var margin := _game_page as MarginContainer
+		margin.add_theme_constant_override("margin_left", 16 + insets.x)
+		margin.add_theme_constant_override("margin_top", 16 + insets.y)
+		margin.add_theme_constant_override("margin_right", 16 + insets.z)
+		margin.add_theme_constant_override("margin_bottom", 16 + insets.w)
+		_progress_overlay.offset_left = insets.x
+		_progress_overlay.offset_top = insets.y
+		_progress_overlay.offset_right = -insets.z
+		_progress_overlay.offset_bottom = -insets.w
+		_progress_scroll.custom_minimum_size.x = maxf(320, size.x - float(insets.x + insets.z) - 56.0)
+		_progress_scroll.custom_minimum_size.y = clampf(size.y - float(insets.y + insets.w) - 48.0, 240, 640)
+	var compact := phone or (not _mobile_layout and window_size.x < 1000)
 	if compact == _compact_layout:
 		return
 	_compact_layout = compact
@@ -2130,7 +2316,7 @@ func _update_guidance() -> void:
 			_guide_key = "crosswords"
 			_guide_heading.text = "Check your crosswords"
 			_guide.text = "Your main word needs 3 letters. Dictionary-valid crosses can have 2. Intersections create Junctions and Nexuses."
-			_guide_target = _preview_title
+			_guide_target = _board_tools_button if _phone_layout else _preview_title
 		elif state.roguelike and not "powers" in _guidance_dismissed:
 			_guide_key = "powers"
 			_guide_heading.text = "Spend Insight on Blessings"
@@ -2139,7 +2325,7 @@ func _update_guidance() -> void:
 		elif not "navigation" in _guidance_dismissed:
 			_guide_key = "navigation"
 			_guide_heading.text = "Inspect the structure"
-			_guide.text = "Use the camera presets and visibility buttons to inspect other layers. Find letter locates matching cubes."
+			_guide.text = "Drag open board space to orbit. Use two fingers to pan or pinch to zoom. Board tools opens the map and letter finder." if _phone_layout else "Use the camera presets and visibility buttons to inspect other layers. Find letter locates matching cubes."
 			_guide_target = _preset_buttons[0]
 		else:
 			_guide_key = "progress"
@@ -2190,6 +2376,9 @@ func _layout_guidance() -> void:
 			overlap += box.intersection(counter.grow(6)).get_area()
 		if reserve.has_area():
 			overlap += box.intersection(reserve).get_area()
+		if _mobile_layout:
+			var rack_area := Rect2(_rack_panel.global_position - global_position, _rack_panel.size)
+			overlap += 3.0 * box.intersection(rack_area.grow(4)).get_area()
 		var penalty := overlap + position_try.distance_to(proposed)
 		if penalty < best:
 			best = penalty
@@ -2301,6 +2490,7 @@ func _refresh() -> void:
 	_rack_title.text = "Rack · %d/%d" % [state.rack.tiles.size(), capacity]
 	_update_rack(editable)
 	_show_preview(ended, has_draft)
+	_touch_status.text = _status.text
 	_show_progress()
 	_update_boon_strip()
 	_update_hint_ui()
@@ -3032,7 +3222,7 @@ func _show_powers() -> void:
 		child.queue_free()
 	var state := session.state
 	_text(_powers_box, "Insight %d / %d" % [state.insight, state.insight_capacity], 22, MINT)
-	if not state.boons.is_empty():
+	if not _mobile_layout and not state.boons.is_empty():
 		var names := PackedStringArray()
 		for id in state.boons:
 			names.append(_effect_name(id))
@@ -3067,6 +3257,13 @@ func _show_powers() -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.custom_minimum_size.y = 62
 		button.disabled = not status.is_empty()
+	if _mobile_layout and not state.boons.is_empty():
+		_text(_powers_box, "Acquired Boons", 18, INK)
+		for id in state.boons:
+			var caption := "%s · Lv %d" % [_effect_name(id), state.boon_level(id)]
+			_button(_powers_box, caption, func() -> void:
+				_powers_dialog.hide()
+				_inspect_boon(id)).custom_minimum_size.y = 56
 	_powers_dialog.popup_centered(Vector2i(565, 498))
 
 
@@ -3288,6 +3485,7 @@ func _set_suspended(value: bool) -> void:
 	if value:
 		_cancel_touch_drag()
 		_native_fingers.clear()
+		_touch_camera_transfer = false
 		_touch_release_guard = false
 		_hint_pending = false
 		_solver.cancel()
@@ -3298,20 +3496,63 @@ func _set_suspended(value: bool) -> void:
 			minimap.cancel_pointer()
 		_finish_scoring()
 	elif _game_page != null and _game_page.visible and session != null:
+		_layout_for_window()
 		_refresh()
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _game_page != null:
+		_mobile_back()
+	elif what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_set_suspended(true)
 	elif what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		_set_suspended(false)
 
 
+func _mobile_back() -> void:
+	# Let the system file picker consume its own Back action.
+	if _document_pending:
+		return
+	var children := get_children()
+	children.reverse()
+	for child in children:
+		if child is AcceptDialog and child.visible:
+			child.hide()
+			child.canceled.emit()
+			return
+	if _pause.visible:
+		_pause.hide()
+		return
+	if _exchange_page and _progress_overlay.visible:
+		_switch_exchange(false)
+	elif _progress_overlay.visible:
+		if session != null and session.state.phase in [LexifoldRunState.Phase.REWARD, LexifoldRunState.Phase.STAGE_RESULT]:
+			_open_pause()
+		else:
+			_progress_overlay.hide()
+	elif _finder_panel.visible:
+		_finder_panel.hide()
+	elif _board_tools_drawer.visible:
+		_toggle_board_tools()
+	elif _game_page.visible:
+		_open_pause()
+	elif _new_run_panel.visible:
+		_show_new_run(false)
+
+
+func _over_board_drawer(point: Vector2) -> bool:
+	for overlay in [_board_tools_drawer, _finder_panel, _view_tool_bar, _view_display_bar]:
+		if overlay.is_visible_in_tree() and overlay.get_global_rect().has_point(point):
+			return true
+	return false
+
+
 func _touch_source(point: Vector2) -> Dictionary:
 	for button in rack_buttons:
-		if not button.disabled and button.tile_id != 0 and button.get_global_rect().has_point(point):
+		if button.is_visible_in_tree() and not button.disabled and button.tile_id != 0 and button.get_global_rect().has_point(point):
 			return {"lexifold_tile": button.tile_id}
+	if _over_board_drawer(point):
+		return {}
 	if view.get_global_rect().has_point(point):
 		var cell: Variant = view.cell_at(view.get_global_transform_with_canvas().affine_inverse() * point)
 		if cell is Vector3i:
@@ -3336,6 +3577,22 @@ func _cancel_touch_drag() -> void:
 
 
 func _touch_drag(event: InputEvent) -> bool:
+	if _touch_camera_transfer:
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			var local := view.get_global_transform_with_canvas().affine_inverse()
+			view.route_touch_camera(event.xformed_by(local))
+			if event is InputEventScreenTouch:
+				if event.pressed:
+					_native_fingers[event.index] = event.position
+				else:
+					_native_fingers.erase(event.index)
+					if _native_fingers.is_empty():
+						_touch_camera_transfer = false
+						_touch_release_guard = true
+						view.cancel_pointer()
+			return true
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return true
 	if event is InputEventMouseMotion and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return _touch_id >= 0
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -3350,6 +3607,15 @@ func _touch_drag(event: InputEvent) -> bool:
 		if event.pressed:
 			_native_fingers[event.index] = true
 			if _touch_id >= 0:
+				if view.get_global_rect().has_point(event.position) and not _over_board_drawer(event.position):
+					var primary := _touch_id
+					var position := _touch_latest
+					_cancel_touch_drag()
+					_touch_camera_transfer = true
+					var local := view.get_global_transform_with_canvas().affine_inverse()
+					view.seed_touch_camera(primary, local * position, event.index, local * event.position)
+					_update_rack(_can_edit())
+					return true
 				_touch_blocked = true
 				if _touch_preview != null:
 					_touch_preview.hide()
@@ -3362,6 +3628,7 @@ func _touch_drag(event: InputEvent) -> bool:
 				return false
 			_touch_id = event.index
 			_touch_start = event.position
+			_touch_latest = event.position
 			return true
 		_native_fingers.erase(event.index)
 		if event.index != _touch_id:
@@ -3379,7 +3646,7 @@ func _touch_drag(event: InputEvent) -> bool:
 					dispatch(Action.REORDER, {"point": point, "id": data.lexifold_tile})
 			else:
 				var target := view.get_global_transform_with_canvas().affine_inverse() * (point - Vector2(0, 52))
-				if Rect2(Vector2.ZERO, view.size).has_point(target) and view._can_drop_data(target, data):
+				if Rect2(Vector2.ZERO, view.size).has_point(target) and not _over_board_drawer(point) and view._can_drop_data(target, data):
 					view._drop_data(target, data)
 		elif allowed:
 			if data.has("source"):
@@ -3391,6 +3658,7 @@ func _touch_drag(event: InputEvent) -> bool:
 		_update_rack(_can_edit())
 		return true
 	if event is InputEventScreenDrag and event.index == _touch_id:
+		_touch_latest = event.position
 		if _touch_blocked:
 			return true
 		if _touch_preview == null and event.position.distance_to(_touch_start) >= 12.0:
@@ -3406,7 +3674,7 @@ func _touch_drag(event: InputEvent) -> bool:
 			var offset: Vector2 = event.position - Vector2(0, 52)
 			_touch_preview.position = offset - Vector2(24, 24)
 			var target := view.get_global_transform_with_canvas().affine_inverse() * offset
-			if Rect2(Vector2.ZERO, view.size).has_point(target) and not _rack_panel.get_global_rect().has_point(event.position):
+			if Rect2(Vector2.ZERO, view.size).has_point(target) and not _over_board_drawer(event.position) and not _rack_panel.get_global_rect().has_point(event.position):
 				view._can_drop_data(target, _touch_tile)
 			else:
 				view.cancel_pointer()
@@ -3446,7 +3714,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _progress_overlay.visible or _powers_dialog.visible or _assign.visible or _modal.visible or _exchange_dialog.visible or _inspect.visible:
 		return
-	if not _pause.visible and (_can_edit() or _touch_id >= 0) and _touch_drag(event):
+	if not _pause.visible and (_can_edit() or _touch_id >= 0 or _touch_camera_transfer) and _touch_drag(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed:

@@ -144,3 +144,7 @@ Infinite is the default New Run format. Classic, Standard and Extended retain th
 ### Infinite calibration
 
 New Infinite runs use the alpha.8 curve, with higher requirements from Stage 5. Existing Infinite saves continue on their original curve. See [target progression](docs/INFINITE_TARGET_AUDIT.md), [Boon scaling](docs/BOON_SCALING_AUDIT.md), and [calibration results](docs/BALANCE_CALIBRATION.md). Build the local alpha.8 package with python tools/build_closed_alpha.py --calibration.
+
+## Android private playtest
+
+Alpha.9 introduces a landscape Android layout with touch placement, a phone Board tools drawer, tablet sidebar and Android file-picker exports. See [Android build setup](docs/ANDROID_BUILD.md), [controls](docs/ANDROID_INPUT.md) and [verification, screenshots and artifacts](docs/ANDROID_VERIFICATION.md). Run the specific regression fixture with `godot --headless --path . --script tests/android_port.gd`. The Windows comparison package and Android packages use the same private source checkpoint. Physical phone and tablet validation remains open.

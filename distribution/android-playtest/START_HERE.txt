@@ -1,0 +1,15 @@
+Lexifold 0.1.0-alpha.9 | Private Android playtest
+
+Use the ARM64 APK on an Android phone or tablet. The APK requires Android 7.0 or later. Use Files to open it and follow Android's normal prompt to allow installation from that source. Updates require the same package ID and signing certificate. Keep the original installation if Android reports a signing mismatch, and contact the developer.
+
+Launch Lexifold in landscape. Choose New Run and start on Normal or Easy. Build through the opening cell, then reuse a committed cube in later words. Read straight words in either direction. Clear the stage target within the allotted turns.
+
+Tap a rack tile and a construction cell, or drag a tile above your finger to the highlighted cell. A drop creates a draft. Confirm word commits it. Cancel draft clears it. Drag across the rack to reorder. Drag empty board space to orbit, pinch to zoom, and move two fingers together to pan. Use camera presets and slice arrows for precision. Board tools opens the map, letter finder, and score breakdown on phones. Tablets keep these tools visible. Open Powers to inspect or activate Blessings, or see acquired Boons.
+
+Tap a reward to inspect it and choose a rack tile if required. Select Boon confirms. Swipe the deck for more cards. Android Back returns from the shop to the current reward and target.
+
+Committed actions save as they happen. Resume from the main menu. Drafts remain in memory while the app is backgrounded. Android can discard a draft when it terminates the process. Saved runs, settings and records remain in the app's private storage.
+
+For a bug, choose Export Playtest Report, review the JSON, then Save report to device. Save Share Image in the result summary creates a PNG. Choose a location in Android's file picker and attach the saved file if you want to share it.
+
+Please include the build version, Android version, device model, seed, stage, and steps. Note difficult targeting, text clipping, sound interruption, overheating or slow frame pacing. This is a private debug-signed playtest.

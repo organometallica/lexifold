@@ -116,3 +116,11 @@ The M5.9 HUD uses a viewport-local countdown driven by the authoritative stage a
 RulesContent owns generated targets and the versioned Infinite catalog. ScoreNumber centralizes exact wide arithmetic. The same effect evaluator drives visible previews, commit and solver rankings. RunCodec seals the format, effect state and pending offers. See [effect resolution](EFFECT_ARCHITECTURE.md) and [numeric representation](LARGE_NUMBER_SCORING.md).
 
 The Infinite rules loader resolves the progression profile before initializing a run. It hashes the active calibration profile into the stage manifest while preserving the original draw and effect identities. Resume tries both packaged Infinite manifests, new-run selection uses ascension-v2, and replay uses the loaded manifest. Report schema 3 aggregates phase deltas from committed receipts. It exports profile data, exact score and XP values, multiplier fractions where recorded, scaling state, and sanitized historical reward and shop events. Reports remain opt-in and local.
+
+## Android presentation and document export
+
+`LexifoldPracticeScreen` selects phone or tablet layout from the physical short edge in density-independent pixels. The entry path can accept a profile override for reproducible layout fixtures. The phone profile moves the existing sidebar into Board tools and moves the same Confirm button beside the rack, preserving a single draft and spatial state. The tablet profile uses the adjacent sidebar. The safe-area conversion scales physical display insets into the viewport.
+
+Native tile touches use the existing selection, reorder and drop actions. `LexifoldSpatialView` owns camera gestures and board picking. If another contact interrupts a tile drag, the interface cancels the pending drag and transfers the contact positions to that common gesture path. Committed transactions still use the same run controller and recovery format.
+
+Android document export obtains a destination from the platform file dialog, then writes the already-rendered PNG or consent-reviewed JSON via FileAccess. The callback reports cancellation or I/O failure. Desktop exports retain their local file behavior. The report includes the artifact's platform and source checkpoint digest. [Android device and build evidence](ANDROID_VERIFICATION.md) records the current scope.

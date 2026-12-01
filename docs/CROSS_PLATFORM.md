@@ -52,7 +52,7 @@ godot --headless --path . --export-debug "Android Development" builds/m4/android
 | --- | --- | --- | --- | --- |
 | Windows workstation | Windows build 26200, RTX 4090 Laptop GPU | Graphical fixture requests 1280×720, 1280×800, 1024×768, 896×414; synthetic input | 0.1.0-dev x86_64 export, headless startup, and graphical startup passed; portable executable | Regression suite and graphical layout fixture; physical controller and full packaged run pending |
 | Linux / Steam Deck | Unavailable | Handheld-sized Windows simulation only | Export blocked by missing Linux templates | Native startup, full controller run, resume, and performance pending |
-| Android | Unavailable | Phone-sized Windows simulation only | Export blocked by missing Android templates and SDK configuration | Install, touch run, safe area, background/resume, and performance pending |
+| Android | Android 15 AOSP x86_64 AVD | Android phone- and tablet-sized landscape viewports | Alpha.9 x86_64 installed and launched. ARM64 signed and verified offline. | Opening, recovery, rewards/Exchange, late-stage and file export smoke passed in emulator. Physical ARM64 pending. See [M4.A results](ANDROID_VERIFICATION.md). |
 | iOS / iPadOS | Windows host; Mac and devices unavailable | Tablet-sized Windows simulation only | Export blocked by missing iOS templates; signing and device deployment pending | Install, touch run, safe area, background/resume, and performance pending |
 
 ### Measurements and reproducible fixtures

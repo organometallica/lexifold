@@ -57,3 +57,7 @@ Post-freeze research may expand eligible rack-category content, which currently 
 ## Deferred Ascension concepts
 
 The [catalog disposition table](BOON_CATALOG.md) lists the resolved work-order entries and the prerequisites for deferred mechanics. Persistent wildcards, fused tiles, projection, virtual gaps and geometry-dependent effects remain experimental. Revisit late-run balance from human or longer seeded evidence after accepting the Ascension build. The mascot remains disabled.
+
+### Android alpha follow-up
+
+Verify the ARM64 alpha on physical phones and tablets, including small landscape layouts, cutout margins, two-finger touch, persistent rewards and audio interruptions. Profile late-run rendering and memory on hardware. Track iOS and iPadOS separately. [Device verification and checklist](ANDROID_VERIFICATION.md).

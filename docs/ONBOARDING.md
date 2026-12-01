@@ -5,3 +5,5 @@ A new profile begins with pending guidance. Standard play observes the current b
 The callouts use the existing gameplay sidebar. World-space pointers, step-by-step coverage of individual powers and enchantments, and a separate scripted replay tutorial remain open. The title board uses a separate fixture and never modifies the saved run.
 
 Alpha.6 uses anchored, outlined callouts and topic-level acknowledgment. The first intermission adds contextual decision explanations. See [M5.9 closeout](M5_9_CLOSEOUT.md).
+
+Android alpha.9 uses touch-specific placement guidance and the shared dismissal and replay settings. The private playtest handout documents camera gestures, Board tools, rewards, Exchange and recovery. See [Android controls](ANDROID_INPUT.md).

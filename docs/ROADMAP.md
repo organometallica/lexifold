@@ -124,3 +124,9 @@ The scoped feature-freeze exception covers Infinite progression, exact scoring, 
 ### M5.10.1 Infinite calibration
 
 Alpha.8 calibrates new Infinite runs and preserves alpha.7 saves. Curve comparisons, the full Boon scaling audit and report schema 3 are documented. Verified Windows smoke and regression results are recorded. Human pacing and outstanding device verification remain open. The gameplay freeze is reinstated and M6 requires explicit authorization.
+
+### M4.A Android private playtest port
+
+- Implemented phone and tablet layouts, native gesture arbitration, touch rewards and Exchange, Back handling and local file-picker exports without changing rules or balance.
+- Exported and verified the signed ARM64 package and x86_64 emulator package. Booted the emulator version, checked gameplay, recovery, exports and dense boards, and generated the same-source Windows comparison ZIP.
+- Pending physical ARM64 smoke checks and a full touch-only playthrough, including audio and sustained performance. iOS and iPadOS export, commercial signing and public distribution remain deferred. See [Android verification](ANDROID_VERIFICATION.md).

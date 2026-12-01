@@ -21,3 +21,5 @@ Alpha.5 brings [horizontal reward cards and NEXI](M5_8_REBALANCE.md) plus [Recor
 See [M5.9 closeout](M5_9_CLOSEOUT.md) for contextual guidance, viewport countdown and remaining verification.
 
 The Infinite HUD shows open-ended depth, uses compact scientific notation, and adapts score feedback to the current per-turn target from Stage 9 onward. The Boon strip scrolls and the result shows recent crowns. Existing reduced motion applies to Ascension effects.
+
+Alpha.9 adds the Android landscape phone and tablet layouts. The phone uses a board-first arrangement and a separate Board tools drawer. Intermission cards and Exchange actions adapt to touch. See [mobile layout](MOBILE_LAYOUT.md).

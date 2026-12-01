@@ -54,3 +54,30 @@ On Windows, the 336-cube headless fixture recorded 0.230 ms for preview, 6.893 m
 - Background during a draft and immediately after a confirmed placement. Force-stop during a pending reward, then resume. Compare board, score, XP, offers, rack and saved records.
 - Toggle music and sound effects separately. Listen across Home, focus loss, and resume. Test local JSON and PNG export, cancellation and retrieval.
 - Inspect Stage 20, 50 and 100 boards with map open and closed. Report frame pacing, responsiveness, memory pressure and heat. Keep the report local unless you choose to share it.
+
+## M4.A.1 update
+
+The developer reported an initial physical alpha.9 playtest on an AYN Thor. General gameplay worked as expected and felt smooth. Controller usability, direction selection, Revelation visibility, and early Burnout strength prompted this follow-up. This was qualitative feedback. No frame timings or other physical performance measurements were provided.
+
+| Environment | Alpha.10 result |
+| --- | --- |
+| Android 15 x86_64 emulator | Installed build code 10 over alpha.9 with adb install -r. Run save, records and settings were byte-identical immediately after updating. Continued to the saved 1,728-cube Stage 101 board and used Home/foreground, camera presets and slice/cell navigation. Opened the wheel with a stationary touch from the running APK and selected −Y. A seed-68 paid hint fixture showed Adopt Word with Board tools closed, then Confirm word with an editable draft. The separate confirmation scored CAT once for five points and left Insight unchanged. |
+| Windows | Extracted and launched the packaged comparison ZIP outside the repository using a writable profile. The Compatibility renderer initialized and startup/exit were clean. A graphical desktop handheld fixture passed 45 checks, including two screenshot checks. |
+| Physical ARM64 | APK signing certificate matches alpha.9. The updated APK needs AYN Thor and additional physical-device testing. No physical alpha.10 test was performed here. |
+
+The full headless suite passed 1,220 checks across 16 suites. The focused fixture covers touch hold timing and cancellation, camera/drag exclusion, cursor repeat and deadzone, input switching, controller disconnect state, dialog isolation, separate adoption and confirmation, and controller activation of a reward and an Exchange purchase. Controller events were injected through Godot. Physical controller-only New Run through retirement and external reconnect remain the next checks.
+
+- [Android direction wheel](screenshots/android/alpha10-direction-wheel.png)
+- [Android Revelation preview with Adopt Word](screenshots/android/alpha10-revelation.png)
+- [Android adopted draft with Confirm word](screenshots/android/alpha10-adopted-draft.png)
+
+| Artifact | Identity |
+| --- | --- |
+| ARM64 APK | builds/distribution/0.1.0-alpha.10/android/Lexifold_0.1.0-alpha.10_Android_arm64.apk, 30,603,711 bytes |
+| ARM64 SHA-256 | 26d3a669b06bc4a80385e9c8ecadcfe756bf8236ab29066427737eed806429db |
+| Windows ZIP | builds/distribution/0.1.0-alpha.10/Lexifold-0.1.0-alpha.10-Windows-x64.zip, 41,528,711 bytes |
+| Windows SHA-256 | d2a08cf45e65f04c5dd232191ec5a81d18eef99180d01a761935db467a404c0c |
+| Git base and shared source digest | a5b511e89ea858a0962212ad1ff9928da2838c87 and 58e9c3751e481365e94f1d78cc51324d7939ee02595343168b21d83ac33e1bc5 |
+| Platform metadata | org.organometallica.lexifold, version 0.1.0-alpha.10, code 10, min API 24, target API 36, same private debug signer as alpha.9 |
+
+The local packages are separate from the alpha.9 public release. For handheld retesting, update a previous same-signature installation, resume a saved run, then try controller-only New Run, placement, reward selection, shopping, and retirement. Use an integrated and a removable controller where available. Repeat on Windows and Steam Deck where available. Check short taps, holds, drag, multi-touch, then switching devices mid-draft. Verify both activation buttons with separate press/release cycles.

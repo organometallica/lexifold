@@ -130,3 +130,7 @@ Alpha.8 calibrates new Infinite runs and preserves alpha.7 saves. Curve comparis
 - Implemented phone and tablet layouts, native gesture arbitration, touch rewards and Exchange, Back handling and local file-picker exports without changing rules or balance.
 - Exported and verified the signed ARM64 package and x86_64 emulator package. Booted the emulator version, checked gameplay, recovery, exports and dense boards, and generated the same-source Windows comparison ZIP.
 - Pending physical ARM64 smoke checks and a full touch-only playthrough, including audio and sustained performance. iOS and iPadOS export, commercial signing and public distribution remain deferred. See [Android verification](ANDROID_VERIFICATION.md).
+
+### M4.A.1 Android interaction and controller refinement
+
+Implement and verify the controller-only navigation path, long-press signed direction selection, and primary Revelation adoption. Move Burnout into the Rare offer pool and preserve its scoring and decay. Generate a local same-signature alpha.10 Android update and paired Windows ZIP. Recheck physical AYN Thor controls, external Android and Windows controllers, Steam Deck and sustained usability before claiming physical-device coverage. This milestone leaves the feature freeze and the separate iOS and M6 gates in effect.

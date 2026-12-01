@@ -19,3 +19,7 @@ This workstation uses `.local/m4a-toolchain/jdk`, `.local/m4a-toolchain/sdk` and
 ## Distribution
 
 Give ARM64 playtesters the APK, `START_HERE.txt` and `LICENSES.txt`. Keep the private source ZIP local. The APK installs through Android's normal installation prompts. Reuse the same signing certificate for updates. For a development device you own or have permission to use, run `adb devices -l`, then `adb -s <serial> install -r <apk>`. The x86_64 APK is reserved for AVDs. Production signing and public store submission are deferred. See [verification results](ANDROID_VERIFICATION.md).
+
+## Alpha.10 update
+
+The same commands now default to alpha.10. Both Android variants keep package ID org.organometallica.lexifold and use code 10. Use the same local debug keystore used for alpha.9. Use adb install -r for a same-ABI development update, which keeps app data. A different architecture or signing identity must be handled separately. The original alpha.9 distributions remain preserved. To rebuild alpha.9, supply its private snapshot and pass --version 0.1.0-alpha.9 to the Android builder.

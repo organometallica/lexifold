@@ -63,7 +63,6 @@ var _hint_toggle: Button
 var _hint_details: VBoxContainer
 var _hint_text: Label
 var _hint_go: Button
-var _hint_adopt: Button
 var _hint_visible := false
 var _hint_pending := false
 var _hint_requested_revision := -1
@@ -197,6 +196,16 @@ var _touch_blocked := false
 var _touch_camera_transfer := false
 var _touch_latest := Vector2.ZERO
 var _touch_rack_slot := -1
+var _direction_wheel: PanelContainer
+var _direction_buttons: Array[Button] = []
+var _direction_steps: Array[Vector3i] = []
+var _direction_touch := -1
+var _direction_touch_position := Vector2.ZERO
+var _direction_touch_age := 0.0
+var _direction_release := -1
+var _pad_device := -1
+var _pad_primary_held := false
+var _pad_pan_used := false
 var _pad_direction := Vector2i.ZERO
 var _exchange_dialog: ConfirmationDialog
 var _exchange_options: HFlowContainer
@@ -279,6 +288,14 @@ func _ready() -> void:
 	_build_menu()
 	_build_game()
 	_build_dialogs()
+	_build_direction_wheel()
+	for action in ["ui_accept", "ui_cancel"]:
+		var binding := InputEventJoypadButton.new()
+		binding.device = -1
+		binding.button_index = JOY_BUTTON_A if action == "ui_accept" else JOY_BUTTON_B
+		if not InputMap.action_has_event(action, binding):
+			InputMap.action_add_event(action, binding)
+	Input.joy_connection_changed.connect(_joy_connection_changed)
 	_display_preferences.configure(get_window(), settings_path)
 	get_window().size_changed.connect(_layout_for_window)
 	_layout_for_window()
@@ -427,6 +444,7 @@ func _begin_session(run: LexifoldRunController) -> void:
 		session.updated.disconnect(_refresh)
 	_notice = ""
 	_animate_from = -1
+	_close_direction(false)
 	_focus_zone = 0
 	_pad_slot = 0
 	view.overview = false
@@ -693,7 +711,7 @@ func _build_game() -> void:
 	_plane_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slice_previous = _button(tools, "‹", func() -> void: _slice_step(-1), "Previous slice ([)")
 	_slice_next = _button(tools, "›", func() -> void: _slice_step(1), "Next slice (])")
-	_axis_button = _button(tools, "Axis", _change_axis)
+	_axis_button = _button(tools, "Direction", _direction_control)
 	view = LexifoldSpatialView.new()
 	view.custom_minimum_size = Vector2(310, 235)
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -807,7 +825,7 @@ func _build_game() -> void:
 	score.add_child(_details_space)
 	_details_space.hide()
 	_hint_details.reparent(score)
-	confirm_button = _button(score, "Confirm", _confirm, "Confirm placement (Enter)")
+	confirm_button = _button(score, "Confirm", _confirm, "Confirm placement (Enter or Y)")
 	confirm_button.add_theme_stylebox_override("normal", _style(Color("#175361"), Color("#51d9e8"), 8))
 	var rack_panel := LexifoldRackDropZone.new()
 	_rack_panel = rack_panel
@@ -911,10 +929,9 @@ func _build_hint_panel(parent: VBoxContainer) -> void:
 	var actions := HBoxContainer.new()
 	_hint_details.add_child(actions)
 	_hint_go = _button(actions, "Go to slice", _go_to_hint)
-	_hint_adopt = _button(actions, "Adopt", _adopt_hint)
 	_button(actions, "Dismiss", func() -> void:
 		_hint_visible = false
-		_update_hint_ui())
+		_refresh())
 	_hint_details.hide()
 
 
@@ -1057,6 +1074,13 @@ func _tick_solver() -> void:
 			_availability_revision = state.revision
 
 
+func _active_hint() -> LexifoldPlacementDraft:
+	if not _hint_visible or session == null or not session.draft.placements.is_empty():
+		return null
+	var hint := session.run.hint_draft()
+	return hint if hint != null and session.run.preview(hint).valid() else null
+
+
 func _update_hint_ui() -> void:
 	if session == null:
 		return
@@ -1079,19 +1103,24 @@ func _update_hint_ui() -> void:
 			LexifoldPlacementSolver.Status.FOUND: _move_status.text = "Legal placement exists"
 			LexifoldPlacementSolver.Status.EXHAUSTIVE_NONE: _move_status.text = "No legal placement with this rack and plane. Exchange, use a Blessing, or pass."
 			_: _move_status.text = "Placement search incomplete"
-	var shown := _hint_visible and hint != null and clean
+	var shown := _active_hint() != null
 	_hint_details.visible = shown
 	_preview.visible = not shown and not _details_space.visible
 	_status.visible = not shown
-	confirm_button.visible = not shown and session.state.phase == LexifoldRunState.Phase.PLAYING
+	confirm_button.visible = session.state.phase == LexifoldRunState.Phase.PLAYING
+	if shown:
+		confirm_button.disabled = not _can_interact()
+		confirm_button.text = "Adopt Word"
+		confirm_button.tooltip_text = "Adopt as an editable draft (Enter or Y)"
+	else:
+		confirm_button.disabled = not _can_edit() or not session.preview.valid() or not session.word_error.is_empty()
+		confirm_button.text = "Confirm word   +%s" % Score.format(session.preview.total) if not confirm_button.disabled else "Confirm word"
+		confirm_button.tooltip_text = "Confirm placement (Enter or Y)"
+		_touch_status.text = _status.text
 	_details_button.visible = not shown and _compact_layout and session.state.phase == LexifoldRunState.Phase.PLAYING
 	view.show_hint(hint if shown else null)
 	if shown:
 		var evaluated := session.run.preview(hint)
-		if not evaluated.valid():
-			_hint_visible = false
-			_update_hint_ui()
-			return
 		var reused := PackedStringArray()
 		var rack := PackedStringArray()
 		for cell in evaluated.primary.cells():
@@ -1105,6 +1134,7 @@ func _update_hint_ui() -> void:
 			evaluated.primary.spelling, Score.format(evaluated.total), hint.slice, "+" if hint.reading_sign > 0 else "−",
 			_axis(hint.axis), ", ".join(reused) if not reused.is_empty() else "none", ", ".join(rack)]
 		_hint_go.visible = hint.slice != session.draft.slice
+		_touch_status.text = "Revelation · %s · +%s" % [evaluated.primary.spelling, Score.format(evaluated.total)]
 
 
 func _go_to_hint() -> void:
@@ -1116,12 +1146,10 @@ func _go_to_hint() -> void:
 
 
 func _adopt_hint() -> void:
-	if _can_interact():
-		var hint := session.run.hint_draft()
-		if session.adopt_hint(hint):
-			_hint_visible = false
-			_update_hint_ui()
-			view.grab_focus()
+	if _can_interact() and session.adopt_hint(_active_hint()):
+		_hint_visible = false
+		_refresh()
+		_focus_board()
 
 
 func _exit_tree() -> void:
@@ -1944,6 +1972,18 @@ func _build_dialogs() -> void:
 	add_child(_settings_dialog)
 	var settings_box := VBoxContainer.new()
 	_settings_dialog.add_child(settings_box)
+	var controller := AcceptDialog.new()
+	controller.title = "Controller controls"
+	controller.dialog_text = "A selects and places. B backs out. X undoes. Y adopts or confirms.\n" + \
+		"D-pad or left stick moves. Click left stick to switch rack and board.\n" + \
+		"D-pad ↑/↓ reorders in the rack. Bumpers change slice. Triggers zoom.\n" + \
+		"Right stick orbits. Click it to fit, or hold the click while moving it to pan.\n" + \
+		"View/Select opens board tools and HUD focus. Choose Direction, then use the D-pad.\n" + \
+		"Menu/Start pauses. Button labels follow the standard logical mapping."
+	add_child(controller)
+	_button(settings_box, "Controller controls", func() -> void:
+		_settings_dialog.hide()
+		controller.popup_centered())
 	_text(settings_box, "Audio", 19, INK)
 	for bus in ["Master", "Music", "Sound Effects"]:
 		var row := HBoxContainer.new()
@@ -2009,7 +2049,10 @@ func _build_dialogs() -> void:
 	pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var box := _inside(pause_panel, 18)
 	_text(box, "Paused", 25, INK)
-	_button(box, "Resume", func() -> void: _pause.hide())
+	var resume := _button(box, "Resume", func() -> void: _pause.hide())
+	_pause.about_to_popup.connect(func() -> void:
+		if input_device == "controller":
+			resume.grab_focus.call_deferred())
 	_button(box, "Settings", func() -> void: _pause.hide(); _settings_dialog.popup_centered())
 	_button(box, "How to Play", _show_quick_start)
 	_button(box, "How to play", _show_quick_start)
@@ -2027,8 +2070,8 @@ func _build_dialogs() -> void:
 				if not session.abandon() and session.run.checkpoint_error != OK:
 					_show_checkpoint_failure()))
 	_pause.popup_hide.connect(func() -> void:
-		if _game_page.visible:
-			view.grab_focus())
+		if _game_page.visible and not _progress_overlay.visible:
+			_focus_board())
 	_powers_dialog = ConfirmationDialog.new()
 	_powers_dialog.title = "Boons and Blessings"
 	_powers_dialog.ok_button_text = "Close"
@@ -2106,6 +2149,8 @@ static func _safe_insets(window_rect: Rect2i, safe: Rect2i, logical_size: Vector
 
 
 func _layout_for_window() -> void:
+	if _direction_wheel != null and _direction_wheel.visible:
+		_position_direction.call_deferred()
 	var window_size := get_window().size
 	if _title_view != null:
 		_menu_page.anchor_right = 0.48 if float(window_size.x) / maxf(1.0, window_size.y) >= 1.45 else 1.0
@@ -2303,8 +2348,8 @@ func _update_guidance() -> void:
 			else:
 				_guide_key = "opening"
 				_guide_heading.text = "Build through the centre"
-				var instructions := "Select a rack tile with A, move the cursor, then press A to place." if input_device == "controller" else (
-					"Tap a tile and a cell, or drag a tile to the grid." if input_device == "touch" else "The centre cell is selected. Type or drag tiles from the rack.")
+				var instructions := "Click the left stick to reach the rack, then press A to select and place. View opens tools; choose Direction, then use the D-pad." if input_device == "controller" else (
+					"Tap or drag a tile to the grid. Hold the selected cell to choose the writing direction." if input_device == "touch" else "The centre cell is selected. Type or drag tiles from the rack.")
 				_guide.text = "Build words to meet your stage target. " + instructions
 				_guide_target = view
 		elif state.score_history.size() <= 1:
@@ -2468,20 +2513,18 @@ func _refresh() -> void:
 	_map_next.text = "Active" if minimap.next_slice else "Next"
 	_slice_previous.disabled = view.busy or has_draft or slice_index <= 0
 	_slice_next.disabled = view.busy or has_draft or slice_index >= slices.size() - 1
-	_axis_button.text = "%s%s  Tab" % ["+" if session.entry_sign > 0 else "-", _axis(session.entry_axis())]
+	_axis_button.text = ("%s%s  Direction" if input_device in ["controller", "touch"] else "%s%s  Tab") % ["+" if session.entry_sign > 0 else "-", _axis(session.entry_axis())]
 	_axis_button.disabled = not editable
 	for index in _preset_buttons.size():
 		_preset_buttons[index].highlighted = index == view.preset_index()
 		_preset_buttons[index].queue_redraw()
 	_undo_button.disabled = not editable or not session.can_undo()
-	_clear_button.disabled = not editable or not has_draft
+	_clear_button.disabled = not editable or (not has_draft and _active_hint() == null)
 	_pass_button.disabled = not editable or has_draft
 	_exchange_button.disabled = not editable or has_draft or session.run.exchanges_left() == 0
 	_nudge_left.disabled = not editable or session.rack_order.find(session.selected_id) <= 0
 	var order_index := session.rack_order.find(session.selected_id)
 	_nudge_right.disabled = not editable or order_index < 0 or order_index >= session.rack_order.size() - 1
-	confirm_button.disabled = not editable or not has_draft or not session.word_error.is_empty() or not session.preview.valid()
-	confirm_button.text = "Confirm word   +%s" % Score.format(session.preview.total) if not confirm_button.disabled else "Confirm word"
 	_pointer_line.text = "Choose a construction preset to place" if not view.can_pick_plane() else (
 		str(session.cursor) + _cell_status() if _developer and view.coordinate_labels else
 		("Type or drag tiles" if session.cursor_selected else "Select a starting cell"))
@@ -2971,6 +3014,10 @@ func _undo() -> void:
 
 
 func _clear() -> void:
+	if _active_hint() != null and _can_interact():
+		_hint_visible = false
+		_refresh()
+		return
 	if _can_edit():
 		_notice = ""
 		session.clear()
@@ -3111,6 +3158,9 @@ func _draw_score_accent() -> void:
 
 
 func _confirm() -> void:
+	if _active_hint() != null:
+		_adopt_hint()
+		return
 	if not _can_edit():
 		return
 	var placed_cells: Array[Vector3i] = []
@@ -3417,8 +3467,12 @@ func _can_interact() -> bool:
 
 
 func _can_camera() -> bool:
-	return not _suspended and session != null and _game_page.visible and not _progress_overlay.visible and not _powers_dialog.visible and \
-		not _pause.visible and not _modal.visible and not _assign.visible and not _exchange_dialog.visible and not _inspect.visible
+	if _suspended or session == null or not _game_page.visible or _progress_overlay.visible or _document_pending:
+		return false
+	for child in get_children():
+		if child is Window and child.visible:
+			return false
+	return true
 
 
 func _update_practice_resume() -> void:
@@ -3483,6 +3537,9 @@ func _set_suspended(value: bool) -> void:
 		return
 	_suspended = value
 	if value:
+		_close_direction(false)
+		_direction_release = -1
+		_pad_primary_held = false
 		_cancel_touch_drag()
 		_native_fingers.clear()
 		_touch_camera_transfer = false
@@ -3513,6 +3570,9 @@ func _mobile_back() -> void:
 	# Let the system file picker consume its own Back action.
 	if _document_pending:
 		return
+	if _direction_wheel.visible:
+		_close_direction()
+		return
 	var children := get_children()
 	children.reverse()
 	for child in children:
@@ -3540,8 +3600,141 @@ func _mobile_back() -> void:
 		_show_new_run(false)
 
 
+func _build_direction_wheel() -> void:
+	_direction_wheel = PanelContainer.new()
+	_direction_wheel.z_index = 8
+	_direction_wheel.add_theme_stylebox_override("panel", _style(BACK, MINT, 8))
+	add_child(_direction_wheel)
+	var column := _inside(_direction_wheel, 8)
+	var title := _text(column, "Writing direction", 16, INK)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var grid := GridContainer.new()
+	grid.columns = 3
+	column.add_child(grid)
+	for slot in 9:
+		var index := [1, 3, 5, 7].find(slot)
+		if index == -1:
+			var spacer := Control.new()
+			spacer.custom_minimum_size = Vector2(48, 44)
+			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			grid.add_child(spacer)
+		else:
+			var choice := _button(grid, "", func() -> void: _select_direction(index))
+			choice.custom_minimum_size = Vector2(55, 44)
+			_direction_buttons.append(choice)
+	_button(column, "Cancel", _close_direction)
+	_direction_wheel.hide()
+
+
+func _direction_control() -> void:
+	if input_device in ["touch", "controller"]:
+		_open_direction()
+	else:
+		_change_axis()
+
+
+func _open_direction() -> void:
+	if not _can_edit() or not session.cursor_selected:
+		return
+	var cell := session.cursor
+	var axes := LexifoldGrid.legal_axes(session.plane())
+	var first: Vector3i = LexifoldGrid.POSITIVE_STEPS[axes[0]]
+	var second: Vector3i = LexifoldGrid.POSITIVE_STEPS[axes[1]]
+	var origin := view.screen_at(cell)
+	var a := (view.screen_at(cell + first) - origin).normalized()
+	var b := (view.screen_at(cell + second) - origin).normalized()
+	if absf(a.x) + absf(b.y) < absf(b.x) + absf(a.y):
+		var swap := a
+		a = b
+		b = swap
+		var step := first
+		first = second
+		second = step
+	var right := first if a.x >= 0.0 else -first
+	var down := second if b.y >= 0.0 else -second
+	_direction_steps.assign([-down, -right, right, down])
+	for index in _direction_buttons.size():
+		var step := _direction_steps[index]
+		var axis_name := "X" if step.x else ("Y" if step.y else "Z")
+		_direction_buttons[index].text = ["↑", "←", "→", "↓"][index] + " " + ("+" if step.x + step.y + step.z > 0 else "−") + axis_name
+	_direction_wheel.show()
+	_position_direction()
+	if input_device == "controller":
+		_direction_buttons[0].grab_focus()
+
+
+func _position_direction() -> void:
+	if not _direction_wheel.visible or session == null:
+		return
+	var safe := view.get_global_rect().grow(-8)
+	var panel_size := _direction_wheel.get_combined_minimum_size()
+	_direction_wheel.size = panel_size
+	var point := view.get_global_transform_with_canvas() * view.screen_at(session.cursor)
+	var desired := point - Vector2(panel_size.x * 0.5, panel_size.y + 12.0)
+	if desired.y < safe.position.y:
+		desired.y = point.y + 12.0
+	var end := (safe.end - panel_size).max(safe.position)
+	_direction_wheel.global_position = desired.clamp(safe.position, end)
+
+
+func _close_direction(restore_focus := true) -> void:
+	_direction_touch = -1
+	_direction_wheel.hide()
+	if restore_focus and session != null and _game_page.visible:
+		_focus_board()
+
+
+func _select_direction(index: int) -> void:
+	if not _direction_wheel.visible or not _can_edit():
+		return
+	if not session.choose_direction(_direction_steps[index]):
+		_notice = "Keep the draft on one line, or clear it to turn."
+		_refresh()
+	_close_direction()
+
+
+func _track_direction_touch(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		if not event.pressed:
+			if event.index == _direction_touch:
+				_direction_touch = -1
+			if event.index == _direction_release:
+				_direction_release = -1
+				_native_fingers.erase(event.index)
+				return true
+		elif _direction_touch >= 0 or not _native_fingers.is_empty():
+			_direction_touch = -1
+		elif not _direction_wheel.visible and _can_edit() and session.cursor_selected and session.selected_id == 0 \
+				and view.get_global_rect().has_point(event.position) and not _over_board_drawer(event.position):
+			var local: Vector2 = view.get_global_transform_with_canvas().affine_inverse() * event.position
+			if view.cell_at(local) == session.cursor:
+				_direction_touch = event.index
+				_direction_touch_position = event.position
+				_direction_touch_age = 0.0
+	elif event is InputEventScreenDrag and event.index == _direction_touch \
+			and event.position.distance_to(_direction_touch_position) > 9.0:
+		_direction_touch = -1
+	return false
+
+
+func _advance_direction_hold(delta: float) -> void:
+	if _direction_touch < 0:
+		return
+	if not _can_edit() or _touch_camera_transfer or _touch_preview != null or input_device != "touch":
+		_direction_touch = -1
+		return
+	_direction_touch_age += delta
+	if _direction_touch_age < 0.4:
+		return
+	_direction_release = _direction_touch
+	_direction_touch = -1
+	_cancel_touch_drag()
+	view.cancel_pointer()
+	_open_direction()
+
+
 func _over_board_drawer(point: Vector2) -> bool:
-	for overlay in [_board_tools_drawer, _finder_panel, _view_tool_bar, _view_display_bar]:
+	for overlay in [_board_tools_drawer, _finder_panel, _view_tool_bar, _view_display_bar, _direction_wheel]:
 		if overlay.is_visible_in_tree() and overlay.get_global_rect().has_point(point):
 			return true
 	return false
@@ -3687,6 +3880,13 @@ func _touch_drag(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and not event.pressed:
+		if event.device == _pad_device and event.button_index == JOY_BUTTON_Y:
+			_pad_primary_held = false
+		elif event.device == _pad_device and event.button_index == JOY_BUTTON_RIGHT_STICK:
+			if not _pad_pan_used and _can_camera() and not _direction_wheel.visible:
+				(minimap if minimap.has_focus() and _map_visible else view).recenter()
+		return
 	var previous_device := input_device
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and _display_preferences.supported():
 		_set_fullscreen(not _display_preferences.fullscreen())
@@ -3703,16 +3903,49 @@ func _input(event: InputEvent) -> void:
 			_focus_zone = 0
 		input_device = "mouse"
 	elif event is InputEventJoypadButton and event.pressed:
-		input_device = "controller"
+		_activate_pad(event.device)
+		if event.button_index == JOY_BUTTON_Y:
+			if _pad_primary_held:
+				get_viewport().set_input_as_handled()
+				return
+			_pad_primary_held = true
 	elif event is InputEventScreenTouch and event.pressed:
 		if input_device == "controller":
 			_focus_zone = 0
 		input_device = "touch"
 	if input_device != previous_device:
 		_update_guidance()
+		if session != null and _game_page.visible:
+			_refresh()
+	if event is InputEventJoypadButton and event.pressed and not _direction_wheel.visible:
+		if event.button_index == JOY_BUTTON_B and (_pause.visible or _progress_overlay.visible or _new_run_panel.visible):
+			_mobile_back()
+			_sync_pad_focus()
+			get_viewport().set_input_as_handled()
+			return
+		_sync_pad_focus()
 	if _game_page == null or not _game_page.visible or _settings_dialog.visible or _credits_dialog.visible:
 		return
 	if _progress_overlay.visible or _powers_dialog.visible or _assign.visible or _modal.visible or _exchange_dialog.visible or _inspect.visible:
+		return
+	if _track_direction_touch(event):
+		get_viewport().set_input_as_handled()
+		return
+	if _direction_wheel.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_close_direction()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton and event.pressed:
+			var index := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN].find(event.button_index)
+			if index >= 0:
+				_select_direction(index)
+				get_viewport().set_input_as_handled()
+			elif event.button_index == JOY_BUTTON_B:
+				_close_direction()
+				get_viewport().set_input_as_handled()
+		elif event is InputEventScreenTouch and event.pressed and not _direction_wheel.get_global_rect().has_point(event.position):
+			_close_direction()
+			get_viewport().set_input_as_handled()
 		return
 	if not _pause.visible and (_can_edit() or _touch_id >= 0 or _touch_camera_transfer) and _touch_drag(event):
 		get_viewport().set_input_as_handled()
@@ -3818,19 +4051,86 @@ func _key(event: InputEventKey) -> bool:
 	return true
 
 
+func _focus_board() -> void:
+	_focus_zone = 0
+	view.grab_focus()
+
+
+func _activate_pad(id: int) -> void:
+	if id != _pad_device:
+		_pad_device = id
+		_pad_primary_held = false
+		_pad_pan_used = false
+		_pad_direction = Vector2i.ZERO
+		_pad_repeat = 0.0
+	input_device = "controller"
+
+
+func _joy_connection_changed(id: int, connected: bool) -> void:
+	if not connected and id == _pad_device:
+		_pad_device = -1
+		_pad_primary_held = false
+		_pad_pan_used = false
+		_pad_direction = Vector2i.ZERO
+		_pad_repeat = 0.0
+		if _direction_wheel.visible and input_device == "controller":
+			_close_direction()
+
+
+func _first_pad_control(parent: Node) -> Control:
+	for child in parent.get_children():
+		if child is Control and child.is_visible_in_tree():
+			if child.focus_mode == Control.FOCUS_ALL and not (child is BaseButton and child.disabled):
+				return child
+			var nested := _first_pad_control(child)
+			if nested != null:
+				return nested
+	return null
+
+
+func _sync_pad_focus() -> void:
+	if input_device != "controller" or _direction_wheel.visible:
+		return
+	var scope: Control
+	if _progress_overlay.visible:
+		scope = _progress_overlay
+	elif _menu_page.visible:
+		scope = _new_run_panel if _new_run_panel.visible else _menu_page
+	if scope == null:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or not focus.is_visible_in_tree() or not scope.is_ancestor_of(focus) \
+			or (focus is BaseButton and focus.disabled):
+		var first := _first_pad_control(scope)
+		if first != null:
+			first.grab_focus()
+
+
 func _pad(button: int) -> bool:
+	if not _can_interact() or not _native_fingers.is_empty():
+		return false
 	if button == JOY_BUTTON_BACK:
 		if _focus_zone == 2:
-			_focus_zone = 0
-			view.grab_focus()
+			if _board_tools_drawer.visible:
+				_toggle_board_tools()
+			_focus_board()
 		else:
 			_focus_zone = 2
+			if _phone_layout and not _board_tools_drawer.visible:
+				_toggle_board_tools()
 			_visibility_buttons[_visibility_mode].grab_focus()
 		return true
+	if button == JOY_BUTTON_Y:
+		dispatch(Action.CONFIRM)
+		return true
+	if button == JOY_BUTTON_RIGHT_STICK:
+		_pad_pan_used = false
+		return true
 	if _focus_zone == 2:
-		if button == JOY_BUTTON_B:
-			_focus_zone = 0
-			view.grab_focus()
+		if button == JOY_BUTTON_B or button == JOY_BUTTON_LEFT_STICK:
+			if _board_tools_drawer.visible:
+				_toggle_board_tools()
+			_focus_board()
 			return true
 		return false
 	match button:
@@ -3850,7 +4150,6 @@ func _pad(button: int) -> bool:
 			else:
 				dispatch(Action.CLEAR)
 		JOY_BUTTON_X: dispatch(Action.UNDO)
-		JOY_BUTTON_Y: dispatch(Action.CONFIRM)
 		JOY_BUTTON_LEFT_SHOULDER: dispatch(Action.SLICE, -1)
 		JOY_BUTTON_RIGHT_SHOULDER: dispatch(Action.SLICE, 1)
 		JOY_BUTTON_LEFT_STICK: _cycle_focus()
@@ -3892,6 +4191,7 @@ func _update_run_clock() -> void:
 
 
 func _process(delta: float) -> void:
+	_advance_direction_hold(delta)
 	_update_turns_panel()
 	_layout_guidance()
 
@@ -3909,32 +4209,59 @@ func _process(delta: float) -> void:
 	if _status != null and _game_page.visible:
 		_update_score_effect(delta)
 		_animate_urgency(delta)
-	if _game_page == null or not _can_interact():
+	_sync_pad_focus()
+	if _game_page == null or not _can_interact() or _direction_wheel.visible or not _native_fingers.is_empty():
+		_pad_direction = Vector2i.ZERO
+		_pad_repeat = 0.0
 		return
+	_poll_gamepad(delta)
+
+
+func _poll_gamepad(delta: float) -> void:
 	var pads := Input.get_connected_joypads()
 	if pads.is_empty():
 		return
-	var id: int = pads[0]
-	var active_camera := minimap if minimap.has_focus() and _map_visible else view
-	var stick := Vector2(Input.get_joy_axis(id, JOY_AXIS_RIGHT_X),
-		Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y))
-	if stick.length() > 0.24:
-		input_device = "controller"
-		if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_STICK):
-			active_camera.pan_by(stick * delta * 270.0)
-		else:
-			active_camera.orbit(stick * delta * 155.0)
+	var id := _pad_device
+	for candidate in pads:
+		if _pad_axis(candidate, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y).length() > 0.48 or \
+				_pad_axis(candidate, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y).length() > 0.24 or \
+				absf(Input.get_joy_axis(candidate, JOY_AXIS_TRIGGER_LEFT) - Input.get_joy_axis(candidate, JOY_AXIS_TRIGGER_RIGHT)) > 0.18:
+			id = candidate
+			break
+	if id not in pads:
+		return
+	var left := _pad_axis(id, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+	var right := _pad_axis(id, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	var zoom := Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) - Input.get_joy_axis(id, JOY_AXIS_TRIGGER_RIGHT)
-	if absf(zoom) > 0.18:
-		active_camera.zoom_by(exp(zoom * delta))
-	var left := Vector2(Input.get_joy_axis(id, JOY_AXIS_LEFT_X), Input.get_joy_axis(id, JOY_AXIS_LEFT_Y))
+	if left.length() > 0.48 or right.length() > 0.24 or absf(zoom) > 0.18:
+		var changed := input_device != "controller"
+		_activate_pad(id)
+		if changed:
+			_update_guidance()
+	var active_camera := minimap if minimap.has_focus() and _map_visible else view
+	if _focus_zone != 2 or active_camera == minimap:
+		if right.length() > 0.24:
+			if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_STICK):
+				_pad_pan_used = true
+				active_camera.pan_by(right * delta * 270.0)
+			else:
+				active_camera.orbit(right * delta * 155.0)
+		if absf(zoom) > 0.18:
+			active_camera.zoom_by(exp(zoom * delta))
+	_pad_cursor(left, delta)
+
+
+func _pad_axis(id: int, horizontal: JoyAxis, vertical: JoyAxis) -> Vector2:
+	return Vector2(Input.get_joy_axis(id, horizontal), Input.get_joy_axis(id, vertical))
+
+
+func _pad_cursor(left: Vector2, delta: float) -> void:
 	var direction := Vector2i.ZERO
 	if left.length() > 0.48:
 		direction = Vector2i(int(signf(left.x)), 0) if absf(left.x) > absf(left.y) else Vector2i(0, int(signf(left.y)))
 	_pad_repeat -= delta
 	if direction != _pad_direction or _pad_repeat <= 0.0:
 		if direction != Vector2i.ZERO and _focus_zone != 2:
-			input_device = "controller"
 			dispatch(Action.MOVE, direction)
 		_pad_repeat = 0.32 if direction != _pad_direction else 0.11
 		_pad_direction = direction

@@ -169,7 +169,7 @@ func _apply_calibration(curve: String) -> bool:
 
 
 func _valid_ascension(definition: Dictionary) -> bool:
-	if definition.get("version") != 1 or not definition.get("boons") is Dictionary or not definition.get("enchantments") is Dictionary:
+	if definition.get("version") != 2 or not definition.get("boons") is Dictionary or not definition.get("enchantments") is Dictionary:
 		return false
 	for id in definition.boons:
 		var effect: Variant = definition.boons[id]

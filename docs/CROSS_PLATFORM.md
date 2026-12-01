@@ -66,3 +66,7 @@ godot --headless --path . --script tests/expansion.gd
 The expansion stress fixture reported a 6.899 ms median frame interval and 6.912 ms p95, 26.446 ms initial UI setup, 3.550 ms orbit/finder operation, 0.463 ms move preview, 108.6 MB process peak and an 82,060-byte save. These headless workstation timings do not measure GPU frame rate, physical input latency, or mobile performance. Solver timing and large-board overlay behavior have existing dedicated regression suites. Cold startup, minimap-only overhead, and physical-device frame pacing still need measurement.
 
 No platform release readiness is inferred from synthetic input or desktop captures. Full controller-only and touch-only Standard runs, including rewards, Blessings and end screens, still require manual verification. The closed alpha remains a separate distribution.
+
+## Handheld follow-up
+
+Alpha.10 uses the same gamepad routing for Android integrated and external controllers, Windows and Steam Deck-compatible mappings. The prior alpha.9 saw an initial developer-reported AYN Thor playtest. Physical confirmation of the updated controls remains open. See [the current controller mapping](ANDROID_INPUT.md#alpha10-handheld-controls) and [M4.A.1 verification](ANDROID_VERIFICATION.md#m4a1-update).

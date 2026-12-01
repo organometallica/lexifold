@@ -47,7 +47,7 @@ An upgrade replaces the configured value and preserves earned state. Steady Clim
 | spotlight | placement | uncommon | 1, 2 | repeat / premium_first | Repeat the first premium cube’s numeric contribution {value} times in each changed word. |
 | invocation | placement | uncommon | 4, 7 | growing_flat / blessing_this_turn | A placement on a turn with a successful Blessing permanently adds +{value} to future placements. |
 | capital | rack | uncommon | 1, 2 | wide_flat / xp_tens | Earn +{value} per ten unspent XP. |
-| burnout | placement | uncommon | 80, 120 | stage_decay / placement | Start at +{value}. The bonus drops by 10 after each stage since acquisition, to zero. |
+| burnout | placement | rare | 80, 120 | stage_decay / placement | Start at +{value}. The bonus drops by 10 after each stage since acquisition, to zero. |
 | double_helix | placement | rare | 5, 9 | growing_flat / multiple_junctions | Creating two or more Junctions permanently adds +{value} to future placements. |
 | fragile_focus | rack | rare | 65, 100 | percent / never_exchanged | Add {value}% while no exchange has been used since acquisition. |
 | signal_pair | placement | common | 2, 3 | tile / face_te | Each T or E in a changed word gains +{value} effective value. |

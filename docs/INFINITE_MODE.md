@@ -19,3 +19,5 @@ Records distinguish Infinite, finite configurations, and outcomes. Infinite reco
 Infinite saves identify their format and lock the stage and effect manifests by hash. Schema 5 stores exact numbers, pending offers, paid rerolls, acquired effects and per-effect state. Earlier valid finite checkpoints still load under their matching finite manifests. Alpha.7 Infinite checkpoints and replays keep their original target manifest, and calibrated records use separate categories. The checkpoint reader and writer impose a 64 MiB safety limit. Hitting it fails the save and rolls back the transaction to its preceding checkpoint.
 
 See [Ascension balance](BALANCE_ASCENSION.md) for observed progression and [exact scoring](LARGE_NUMBER_SCORING.md) for arithmetic.
+
+Alpha.10 changes only Burnout’s rarity in the Infinite reward catalog. Previous effect hashes are accepted for restoration. Sealed reward choices and stored growth state carry forward. New offers use the current catalog. See [the Burnout comparison](BALANCE_BURNOUT.md).

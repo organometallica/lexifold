@@ -9,3 +9,5 @@ The Android presentation takes cues from the supplied Android layout reference. 
 Profiles recompute on resize. Android safe display margins convert from physical pixels to viewport coordinates. Responsive controls preserve associated run state during changes. Reduced motion, contrast, tile values and UI scale use the shared settings. Portrait-native play, physical cutout fit, readability at system scaling extremes and reach on small hardware require further device testing.
 
 [Actual Android emulator screenshots](ANDROID_VERIFICATION.md) show the phone, tablet, reward and Exchange states.
+
+Alpha.10 places Adopt Word in the same dock position as Confirm word while a paid Revelation preview is displayed. The direction wheel overlays the selected cell within the construction safe area. Arrow choices show both the screen direction and the signed axis. The direction indicator stays above the board geometry.

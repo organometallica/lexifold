@@ -35,6 +35,7 @@ var _footprint: MeshInstance3D
 var _hover_cell: Variant
 var _materials: Dictionary[Color, StandardMaterial3D] = {}
 var _gizmo: LexifoldAxisGizmo
+var _cursor_overlay: Control
 var coordinate_labels := false
 var reduced_motion := false
 var busy := false
@@ -127,6 +128,34 @@ func _ready() -> void:
 	if minimap:
 		_gizmo.scale = Vector2.ONE * 0.74
 	resized.connect(_resize)
+
+	if not minimap:
+		_cursor_overlay = Control.new()
+		_cursor_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cursor_overlay.z_index = 3
+		add_child(_cursor_overlay)
+		_cursor_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_cursor_overlay.draw.connect(_paint_entry_arrow)
+
+
+func _paint_entry_arrow() -> void:
+	if session == null or busy:
+		return
+	var current := screen_at(session.cursor)
+	var step: Vector3i = LexifoldGrid.POSITIVE_STEPS[session.entry_axis()] * session.entry_sign
+	var projected := screen_at(session.cursor + step) - current
+	if projected.length() < 4.0:
+		return
+	var direction := projected.normalized()
+	var tip := current + direction * clampf(projected.length() * 0.76, 23.0, 48.0)
+	var tail := tip - direction * 18.0
+	var left := tip - direction * 8.0 + direction.orthogonal() * 5.0
+	var right := tip - direction * 8.0 - direction.orthogonal() * 5.0
+	for width in [6.0, 2.5]:
+		var color := Color("#101c29") if width == 6.0 else Color("#fff1c2")
+		_cursor_overlay.draw_line(tail, tip, color, width, true)
+		_cursor_overlay.draw_line(left, tip, color, width, true)
+		_cursor_overlay.draw_line(right, tip, color, width, true)
 
 
 func present(value: LexifoldPlaySession, animate := false) -> void:
@@ -484,6 +513,8 @@ func _apply_camera(basis: Basis, target: Vector3, height: float) -> void:
 	_target = target
 	camera.transform = Transform3D(basis, target + basis.z * maxf(OFFSET, _fit_size * 1.5))
 	camera.size = height
+	if _cursor_overlay != null:
+		_cursor_overlay.queue_redraw()
 	_gizmo.present(basis, _display_plane())
 
 
@@ -664,6 +695,8 @@ func _display_plane() -> int:
 
 
 func _draw_grid() -> void:
+	if _cursor_overlay != null:
+		_cursor_overlay.queue_redraw()
 	if session == null:
 		return
 	var displayed_plane := _plane
@@ -698,11 +731,6 @@ func _draw_grid() -> void:
 			_outline(mesh, Vector3(target) + normal * 0.50, right, up, 0.39, Color("#ffe7a9"))
 		_outline(mesh, Vector3(session.anchor) + normal * 0.47, right, up, 0.45, Color("#51d9e8"))
 		_outline(mesh, Vector3(session.cursor) + normal * 0.48, right, up, 0.49, Color("#ffffff"))
-		var entry := Vector3(LexifoldGrid.POSITIVE_STEPS[session.entry_axis()]) * session.entry_sign
-		var cursor_tip := Vector3(session.cursor) + normal * 0.50 + entry * 0.44
-		var cross := normal.cross(entry) * 0.12
-		_line(mesh, cursor_tip, cursor_tip - entry * 0.21 + cross, Color("#ffffff"))
-		_line(mesh, cursor_tip, cursor_tip - entry * 0.21 - cross, Color("#ffffff"))
 		if _hover_cube is Vector3i:
 			_outline(mesh, Vector3(_hover_cube) + _orientation.z * 0.51,
 				_orientation.x, _orientation.y, 0.55, Color("#dcebe6"))

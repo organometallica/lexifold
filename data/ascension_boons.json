@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "boons": {
     "overclock": {
       "metric": "placement",
@@ -393,7 +393,7 @@
         120
       ],
       "description": "Start at +{value}. The bonus drops by 10 after each stage since acquisition, to zero.",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "mode": "stage_decay",
       "category": "placement"
     },

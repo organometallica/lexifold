@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.0-alpha.1"
 INPUTS = {"project.godot", "export_presets.cfg"}
 INPUT_DIRS = {"data", "scenes", "scripts"}
+MOBILE_VERSIONS = ("0.1.0-alpha.9", "0.1.0-alpha.10")
 
 
 def git(*args):
@@ -53,14 +54,14 @@ def main():
     parser.add_argument("--freeze", action="store_true", help="build alpha.6 feature-frozen playtest")
     parser.add_argument("--ascension", action="store_true", help="build alpha.7 Ascension playtest")
     parser.add_argument("--calibration", action="store_true", help="build alpha.8 Ascension calibration")
-    parser.add_argument("--mobile-pair", action="store_true", help="build alpha.9 Windows comparison build")
+    parser.add_argument("--mobile-pair", action="store_true", help="build alpha.10 Windows comparison build")
     parser.add_argument("--source", type=Path, help="rebuild from a private SOURCE ZIP checkpoint")
     config = parser.parse_args()
     runtime = subprocess.check_output([config.engine, "--version"], text=True).strip()
     if runtime != "4.7.2.stable.official.ed1daf0bf":
         parser.error(f"expected the verified Godot 4.7.2 executable, got {runtime}")
 
-    version = ("0.1.0-alpha.9" if config.mobile_pair else "0.1.0-alpha.8" if config.calibration else "0.1.0-alpha.7" if config.ascension else "0.1.0-alpha.6" if config.freeze else "0.1.0-alpha.5" if config.records else "0.1.0-alpha.4" if config.xp else
+    version = (MOBILE_VERSIONS[-1] if config.mobile_pair else "0.1.0-alpha.8" if config.calibration else "0.1.0-alpha.7" if config.ascension else "0.1.0-alpha.6" if config.freeze else "0.1.0-alpha.5" if config.records else "0.1.0-alpha.4" if config.xp else
                "0.1.0-alpha.3" if config.feedback else VERSION)
     if config.source:
         with zipfile.ZipFile(config.source) as source_zip:
@@ -71,7 +72,7 @@ def main():
         info = {"version": version, "source": git("rev-parse", "HEAD").decode().strip(),
                 "source_tree_sha256": digest, "engine": runtime, "platform": "Windows x64"}
     version = info["version"]
-    if version not in (VERSION, "0.1.0-alpha.3", "0.1.0-alpha.4", "0.1.0-alpha.5", "0.1.0-alpha.6", "0.1.0-alpha.7", "0.1.0-alpha.8", "0.1.0-alpha.9"):
+    if version not in (VERSION, "0.1.0-alpha.3", "0.1.0-alpha.4", "0.1.0-alpha.5", "0.1.0-alpha.6", "0.1.0-alpha.7", "0.1.0-alpha.8", *MOBILE_VERSIONS):
         parser.error("unsupported checkpoint version")
     feedback = version != VERSION
     destination = ROOT / "builds" / "distribution" / version
@@ -93,7 +94,7 @@ def main():
             source_zip.writestr(name, contents)
     run(config.engine, "--headless", "--editor", "--import", "--path", str(staging))
     exe = destination / "Lexifold.exe"
-    preset = {"0.1.0-alpha.9": "Windows Mobile Comparison", "0.1.0-alpha.8": "Windows Ascension Calibration", "0.1.0-alpha.7": "Windows Ascension", "0.1.0-alpha.6": "Windows Feature Freeze", "0.1.0-alpha.5": "Windows Records Playtest", "0.1.0-alpha.4": "Windows XP Playtest", "0.1.0-alpha.3": "Windows Feedback Playtest"}.get(version, "Windows Closed Alpha")
+    preset = {**dict.fromkeys(MOBILE_VERSIONS, "Windows Mobile Comparison"), "0.1.0-alpha.8": "Windows Ascension Calibration", "0.1.0-alpha.7": "Windows Ascension", "0.1.0-alpha.6": "Windows Feature Freeze", "0.1.0-alpha.5": "Windows Records Playtest", "0.1.0-alpha.4": "Windows XP Playtest", "0.1.0-alpha.3": "Windows Feedback Playtest"}.get(version, "Windows Closed Alpha")
     run(config.engine, "--headless", "--path", str(staging), "--export-release", preset, str(exe))
     license_path = destination / "LICENSES.txt"
     notices_flags = ["--presentation"] if feedback else []
@@ -103,12 +104,12 @@ def main():
         package.write(exe, "Lexifold.exe")
         package.write(license_path, "LICENSES.txt")
         for name in ("START_HERE.txt", "PLAYTEST_FEEDBACK.txt", "KNOWN_ISSUES.txt"):
-            folder = {"0.1.0-alpha.9": "ascension-calibration", "0.1.0-alpha.8": "ascension-calibration", "0.1.0-alpha.7": "ascension", "0.1.0-alpha.6": "feature-freeze", "0.1.0-alpha.5": "records-playtest", "0.1.0-alpha.4": "xp-playtest"}.get(version, "feedback-playtest")
+            folder = {**dict.fromkeys(MOBILE_VERSIONS, "ascension-calibration"), "0.1.0-alpha.8": "ascension-calibration", "0.1.0-alpha.7": "ascension", "0.1.0-alpha.6": "feature-freeze", "0.1.0-alpha.5": "records-playtest", "0.1.0-alpha.4": "xp-playtest"}.get(version, "feedback-playtest")
             material = f"distribution/{folder}/{name}"
             legacy = f"distribution/closed-alpha/{name}"
             contents = payload.get(material, payload[legacy])
-            if version == "0.1.0-alpha.9":
-                contents = contents.replace(b"0.1.0-alpha.8", b"0.1.0-alpha.9")
+            if version in MOBILE_VERSIONS:
+                contents = contents.replace(b"0.1.0-alpha.8", version.encode())
             package.writestr(name, contents)
         package.writestr("BUILD_INFO.json", metadata)
 

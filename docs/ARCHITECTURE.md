@@ -124,3 +124,11 @@ The Infinite rules loader resolves the progression profile before initializing a
 Native tile touches use the existing selection, reorder and drop actions. `LexifoldSpatialView` owns camera gestures and board picking. If another contact interrupts a tile drag, the interface cancels the pending drag and transfers the contact positions to that common gesture path. Committed transactions still use the same run controller and recovery format.
 
 Android document export obtains a destination from the platform file dialog, then writes the already-rendered PNG or consent-reviewed JSON via FileAccess. The callback reports cancellation or I/O failure. Desktop exports retain their local file behavior. The report includes the artifact's platform and source checkpoint digest. [Android device and build evidence](ANDROID_VERIFICATION.md) records the current scope.
+
+## M4.A.1 handheld refinement
+
+The practice screen separates construction, rack, HUD and modal controller routing. It supplies standard accept/cancel bindings for the native Godot controls. Y is edge-triggered per active controller so Revelation adoption and confirmation require separate presses. Controller navigation and touch continue to call the same draft and authoritative actions. Interruptions clear the active pointer candidate and held controller state.
+
+A stationary selected-cell touch opens the shared signed-direction chooser. It uses the main camera projection to orient the four directions and clamps to the construction viewport inside the safe area. The board arrow is drawn above rendered tiles and reads the same entry axis and sign. The main confirmation button reads the displayed, still-valid Revelation hint from the run controller. Adopting it edits the draft, while confirming uses the existing validation and save transaction.
+
+Infinite reward manifest v2 moves Burnout to Rare. RunCodec accepts the exact previous Infinite effect hash as a compatibility migration and preserves sealed offers, the RNG state and existing effect ledgers. The next save carries the current catalog hash. Newly generated offers use Rare. Stage targets and other Boons are unchanged.

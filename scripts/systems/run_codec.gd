@@ -3,6 +3,8 @@ extends RefCounted
 
 const Economy := preload("res://scripts/systems/xp_economy.gd")
 const SCHEMA := 5
+# Alpha.7–9 Infinite used the same effects with Burnout in the Uncommon pool.
+const PRE_BURNOUT_RARITY_HASH := "6e841a4823047c4870b90e9649a9eaccd3622a1f29aafd34470c7ab607d6fb01"
 const DIGEST_BYTES := 32
 const MAX_BYTES := 64 * 1024 * 1024
 
@@ -261,13 +263,16 @@ static func _restore_ascension(state: LexifoldRunState, data: Variant, rules: Le
 
 static func _restore_powers(state: LexifoldRunState, powers: Dictionary, rules: LexifoldRulesContent) -> bool:
 	var previous_hash := "6e91701de54b7805cc5bfa2c154519634cb0ccf533815b425a3aeb2972147a51"
-	if powers.get("hash") not in [rules.roguelike_hash, previous_hash]:
+	var saved_hash: Variant = powers.get("hash")
+	var compatible_catalog: bool = saved_hash == rules.roguelike_hash or \
+		(rules.is_infinite() and saved_hash == PRE_BURNOUT_RARITY_HASH)
+	if not compatible_catalog and saved_hash != previous_hash:
 		return false
 	if not powers.get("solver_rules", false) is bool or not powers.get("revelation", {}) is Dictionary:
 		return false
 	state.solver_rules = powers.get("solver_rules", false)
 	if state.solver_rules and (powers.get("word_bonus_hash") != rules.word_bonus_hash or
-			powers.get("hash") != rules.roguelike_hash):
+			not compatible_catalog):
 		return false
 	state.revelation = powers.get("revelation", {}).duplicate(true)
 	if not state.revelation.is_empty() and not _valid_hint(state.revelation, state, rules):

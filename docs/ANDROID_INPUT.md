@@ -14,3 +14,16 @@
 Android Back closes the top dialog or drawer first. It pauses active play and preserves a draft. At the mandatory intermission it opens pause, so the reward remains pending. From the Exchange it returns to the reward.
 
 Committed actions use the existing deterministic atomic checkpoints. Backgrounding invalidates background solver work and suspends audio through the shared lifecycle. Ordinary backgrounding retains drafts in memory. If Android terminates the process, Continue Run restores the last committed checkpoint. System file pickers can temporarily rotate the display according to the file provider. Saves, settings and records stay in private app storage. Report and result-image exports ask for a destination through [Godot's native Android file dialog](https://docs.godotengine.org/en/4.7/classes/class_displayserver.html#class-displayserver-method-file-dialog-show). Cancelling or failing an export leaves the run unchanged.
+
+## Alpha.10 handheld controls
+
+| Action | Controller |
+| --- | --- |
+| Select or place | A. Menus, reward cards, and dialogs use standard A to activate and B to cancel. Button positions use Godot’s logical mapping across controller brands. |
+| Cursor and rack | D-pad or left stick. Click left stick to switch between rack and board. In the rack, move left/right to focus a tile and use D-pad up/down to reorder it. |
+| Direction | View/Select gives the HUD focus. Choose Direction, then press a D-pad direction. B returns to the selected cell. |
+| Correct or confirm | X undoes. B deselects, removes the draft tile under the cursor, or clears a draft. Y adopts a visible Revelation preview, then a separate press confirms the draft. |
+| Camera and slices | Bumpers step through slices. Right stick orbits. Click right stick to recenter or keep it pressed while moving the stick to pan. Triggers zoom. |
+| Tools and menus | View/Select opens Board tools on a phone and focuses the HUD on all platforms. D-pad and A access the visible actions, including presets, finder, map and Powers. Menu/Start opens pause. |
+
+On touch, hold the selected construction cell for approximately 400 ms to open the four signed directions. Movement cancels the hold, as do a second finger and a moving tile drag. Pick an arrow to keep constructing. The on-board arrow follows the chosen direction as the camera moves. The in-game Controller controls reference is in Settings.

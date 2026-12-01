@@ -27,3 +27,15 @@ Committed actions use the existing deterministic atomic checkpoints. Backgroundi
 | Tools and menus | View/Select opens Board tools on a phone and focuses the HUD on all platforms. D-pad and A access the visible actions, including presets, finder, map and Powers. Menu/Start opens pause. |
 
 On touch, hold the selected construction cell for approximately 400 ms to open the four signed directions. Movement cancels the hold, as do a second finger and a moving tile drag. Pick an arrow to keep constructing. The on-board arrow follows the chosen direction as the camera moves. The in-game Controller controls reference is in Settings.
+
+## Alpha.11 controller follow-up
+
+| Context | Left stick | D-pad | A / B |
+| --- | --- | --- | --- |
+| Title and dialogs | Move focus | Move focus | A activates. B closes or returns. B at the title highlights New Run. |
+| Construction board | Move between cells | Set the signed writing direction relative to the screen | A on an empty cell opens its rack; B cancels the current selection or draft action. |
+| Rack | Move left/right | Left/right focuses a tile. Up/down reorders it. | A places the tile at the armed cell and returns to the board. B returns to the board. |
+
+The cursor advances to the next free cell after a tile is placed in the draft. Press A again to choose the next tile. Use Y to confirm the complete word or adopt a visible Revelation preview. L3 still switches rack and board manually, and LB/RB retain slice selection. The thumbstick deadzone filters drift. In Blessings, both movement controls reach enabled entries; in blank assignment, move down from the letter picker to OK and across to Cancel. B can also close the assignment.
+
+Controller prompts appear on mapped controls while the controller is the active input method. Focused rack tiles use a high-contrast outline and grow slightly, with nearby tiles shifting to make room. Reduced Motion applies the same size change immediately.

@@ -23,3 +23,7 @@ Give ARM64 playtesters the APK, `START_HERE.txt` and `LICENSES.txt`. Keep the pr
 ## Alpha.10 update
 
 The same commands now default to alpha.10. Both Android variants keep package ID org.organometallica.lexifold and use code 10. Use the same local debug keystore used for alpha.9. Use adb install -r for a same-ABI development update, which keeps app data. A different architecture or signing identity must be handled separately. The original alpha.9 distributions remain preserved. To rebuild alpha.9, supply its private snapshot and pass --version 0.1.0-alpha.9 to the Android builder.
+
+## Alpha.11 controller update
+
+The current paired build commands produce alpha.11 with Android version code 11. The original package identifier and alpha.10 signing certificate are unchanged. The APK retains minimum API 24 and target API 36. The matching x86_64 emulator build updated over alpha.10 and resumed the existing run. Alpha.10 stays available separately.

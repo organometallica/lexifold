@@ -132,3 +132,7 @@ The practice screen separates construction, rack, HUD and modal controller routi
 A stationary selected-cell touch opens the shared signed-direction chooser. It uses the main camera projection to orient the four directions and clamps to the construction viewport inside the safe area. The board arrow is drawn above rendered tiles and reads the same entry axis and sign. The main confirmation button reads the displayed, still-valid Revelation hint from the run controller. Adopting it edits the draft, while confirming uses the existing validation and save transaction.
 
 Infinite reward manifest v2 moves Burnout to Rare. RunCodec accepts the exact previous Infinite effect hash as a compatibility migration and preserves sealed offers, the RNG state and existing effect ledgers. The next save carries the current catalog hash. Newly generated offers use Rare. Stage targets and other Boons are unchanged.
+
+## Controller focus follow-up
+
+Title navigation searches only its visible menu panel and excludes the decorative board. Embedded dialogs handle controller cancellation and movement in their own viewport. Blessing pickers and blank assignment link their body controls with the footer explicitly. Board A arms an empty cell and focuses an available rack tile. Confirming that tile uses the ordinary provisional placement path. The controller helpers change selection, display and draft state; run authority and checkpoint formats are unchanged.

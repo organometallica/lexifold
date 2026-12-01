@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.0-alpha.1"
 INPUTS = {"project.godot", "export_presets.cfg"}
 INPUT_DIRS = {"data", "scenes", "scripts"}
-MOBILE_VERSIONS = ("0.1.0-alpha.9", "0.1.0-alpha.10")
+MOBILE_VERSIONS = ("0.1.0-alpha.9", "0.1.0-alpha.10", "0.1.0-alpha.11")
 
 
 def git(*args):
@@ -54,7 +54,7 @@ def main():
     parser.add_argument("--freeze", action="store_true", help="build alpha.6 feature-frozen playtest")
     parser.add_argument("--ascension", action="store_true", help="build alpha.7 Ascension playtest")
     parser.add_argument("--calibration", action="store_true", help="build alpha.8 Ascension calibration")
-    parser.add_argument("--mobile-pair", action="store_true", help="build alpha.10 Windows comparison build")
+    parser.add_argument("--mobile-pair", action="store_true", help="build the current Windows mobile comparison build")
     parser.add_argument("--source", type=Path, help="rebuild from a private SOURCE ZIP checkpoint")
     config = parser.parse_args()
     runtime = subprocess.check_output([config.engine, "--version"], text=True).strip()

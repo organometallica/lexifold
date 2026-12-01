@@ -81,3 +81,14 @@ The full headless suite passed 1,220 checks across 16 suites. The focused fixtur
 | Platform metadata | org.organometallica.lexifold, version 0.1.0-alpha.10, code 10, min API 24, target API 36, same private debug signer as alpha.9 |
 
 The local packages are separate from the alpha.9 public release. For handheld retesting, update a previous same-signature installation, resume a saved run, then try controller-only New Run, placement, reward selection, shopping, and retirement. Use an integrated and a removable controller where available. Repeat on Windows and Steam Deck where available. Check short taps, holds, drag, multi-touch, then switching devices mid-draft. Verify both activation buttons with separate press/release cycles.
+
+## Alpha.11 controller follow-up
+
+| Environment | Verified |
+| --- | --- |
+| Godot headless and Windows graphical fixture | 1,245 headless checks passed in 17 suites. The graphical controller fixture passed 26 checks, including a capture of rack focus. The fixture injects controller events to verify title navigation and Back, blank OK and Cancel, Blessings movement, draft placement, and the disappearance of controller glyphs after switching input. |
+| Android 15 x86_64 emulator | Alpha.11 (code 11) installed over alpha.10. The save, records and settings were byte-identical after update. The title loaded and Continue Run restored Stage 101. |
+| Packaged Windows | The paired ZIP passed integrity, clean extraction, graphical startup and exit. |
+| Physical AYN Thor | The alpha.10 feedback guided the changes. Alpha.11 still needs physical controller verification. |
+
+The ARM64 file is builds/distribution/0.1.0-alpha.11/android/Lexifold_0.1.0-alpha.11_Android_arm64.apk (30,615,999 bytes, SHA-256 99e95b70233a416b8d27a587fbf54de8566eba5c4f600c8cabf6418dde8508dc). The certificate matches alpha.10. The Windows file is builds/distribution/0.1.0-alpha.11/Lexifold-0.1.0-alpha.11-Windows-x64.zip (41,537,295 bytes, SHA-256 dcaa851b3a7841913654e83bba06104958cfab69e6ff810a5474c39866a3eda9). Both use a private source checkpoint with digest 7bdcf0a2d1b228549bebbb1dc1cf4596c1655df0631800bbc137aeece5dd2f42 built from Git base bdd793ad165286dc4af8897c62806110eee300bd.

@@ -134,3 +134,7 @@ Alpha.8 calibrates new Infinite runs and preserves alpha.7 saves. Curve comparis
 ### M4.A.1 Android interaction and controller refinement
 
 Implement and verify the controller-only navigation path, long-press signed direction selection, and primary Revelation adoption. Move Burnout into the Rare offer pool and preserve its scoring and decay. Generate a local same-signature alpha.10 Android update and paired Windows ZIP. Recheck physical AYN Thor controls, external Android and Windows controllers, Steam Deck and sustained usability before claiming physical-device coverage. This milestone leaves the feature freeze and the separate iOS and M6 gates in effect.
+
+### Controller playtest follow-up
+
+Alpha.11 addresses controller navigation on the title and in dialogs, adds direct rack entry from an empty cell, separates board cursor movement from writing direction, and improves rack focus and control prompts. Verify these paths on the physical handheld after emulator and graphical fixture checks.

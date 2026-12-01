@@ -12,6 +12,26 @@ var selected := false
 var reserved := false
 var insertion := false
 var enchanted := false
+var controller_focused := false
+var _focus_size := Vector2.ZERO
+var _focus_tween: Tween
+
+
+func set_controller_focus(value: bool, normal_size: Vector2, reduced_motion: bool) -> void:
+	var target := normal_size + (Vector2(10, 9) if value else Vector2.ZERO)
+	var changed := controller_focused != value
+	if not changed and target == _focus_size and not (reduced_motion and custom_minimum_size != target):
+		return
+	controller_focused = value
+	_focus_size = target
+	if _focus_tween != null:
+		_focus_tween.kill()
+	if changed and not reduced_motion:
+		_focus_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_focus_tween.tween_property(self, "custom_minimum_size", target, 0.12)
+	else:
+		custom_minimum_size = target
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -35,6 +55,9 @@ func _draw() -> void:
 	if selected:
 		var lower := size.y - 8
 		draw_line(Vector2(center.x - 7, lower), Vector2(center.x + 7, lower), ink, 2.0)
+	if controller_focused:
+		draw_rect(Rect2(Vector2(3, 3), size - Vector2(6, 6)), Color("#10212e"), false, 5.0)
+		draw_rect(Rect2(Vector2(3, 3), size - Vector2(6, 6)), Color("#79f9f4"), false, 2.0)
 
 
 func _get_drag_data(_position: Vector2) -> Variant:

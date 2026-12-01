@@ -206,7 +206,14 @@ var _direction_release := -1
 var _pad_device := -1
 var _pad_primary_held := false
 var _pad_pan_used := false
+const PAD_DIRECTIONS := {
+	JOY_BUTTON_DPAD_UP: Vector2i.UP, JOY_BUTTON_DPAD_DOWN: Vector2i.DOWN,
+	JOY_BUTTON_DPAD_LEFT: Vector2i.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2i.RIGHT,
+}
 var _pad_direction := Vector2i.ZERO
+var _menu_stick := Vector2i.ZERO
+var _rack_face_size := Vector2(54, 57)
+var _pad_glyphs: Dictionary[String, Texture2D] = {}
 var _exchange_dialog: ConfirmationDialog
 var _exchange_options: HFlowContainer
 var _blank_input: LineEdit
@@ -285,6 +292,7 @@ func _ready() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	child_entered_tree.connect(_attach_dialog_controller)
 	_build_menu()
 	_build_game()
 	_build_dialogs()
@@ -496,6 +504,7 @@ func _build_menu() -> void:
 		_title_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_title_view.modulate = Color(0.63, 0.75, 0.92, 0.8)
 		add_child(_title_view)
+		_title_view.focus_mode = Control.FOCUS_NONE
 		_title_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_title_view.present(LexifoldPlaySession.new(title_run, _rules))
 	var center := CenterContainer.new()
@@ -686,7 +695,7 @@ func _build_game() -> void:
 	_insight_label = _text(powers, "", 19, MINT)
 	_powers_button = _button(powers, "Powers", _show_powers)
 	powers.hide()
-	_button(header, "Pause", func() -> void: dispatch(Action.PAUSE), "Pause (Esc / Menu)")
+	_controller_glyph(_button(header, "Pause", func() -> void: dispatch(Action.PAUSE), "Pause (Esc / Menu)"), "Menu")
 
 	_boon_strip = HFlowContainer.new()
 	_boon_scroll = ScrollContainer.new()
@@ -710,8 +719,11 @@ func _build_game() -> void:
 	_plane_heading = _text(tools, "", 16, INK)
 	_plane_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slice_previous = _button(tools, "‹", func() -> void: _slice_step(-1), "Previous slice ([)")
+	_controller_glyph(_slice_previous, "LB")
 	_slice_next = _button(tools, "›", func() -> void: _slice_step(1), "Next slice (])")
+	_controller_glyph(_slice_next, "RB")
 	_axis_button = _button(tools, "Direction", _direction_control)
+	_controller_glyph(_axis_button, "D-pad")
 	view = LexifoldSpatialView.new()
 	view.custom_minimum_size = Vector2(310, 235)
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -826,6 +838,7 @@ func _build_game() -> void:
 	_details_space.hide()
 	_hint_details.reparent(score)
 	confirm_button = _button(score, "Confirm", _confirm, "Confirm placement (Enter or Y)")
+	_controller_glyph(confirm_button, "Y")
 	confirm_button.add_theme_stylebox_override("normal", _style(Color("#175361"), Color("#51d9e8"), 8))
 	var rack_panel := LexifoldRackDropZone.new()
 	_rack_panel = rack_panel
@@ -846,6 +859,7 @@ func _build_game() -> void:
 	_nudge_left = _button(rack_head, "Move ‹", func() -> void: _reorder(-1))
 	_nudge_right = _button(rack_head, "Move ›", func() -> void: _reorder(1))
 	_undo_button = _button(rack_head, "Undo", _undo, "Undo draft edit (Backspace)")
+	_controller_glyph(_undo_button, "X")
 	_clear_button = _button(rack_head, "Clear", _clear, "Clear draft (Ctrl+C)")
 	var rack := HFlowContainer.new()
 	rack.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -864,6 +878,7 @@ func _build_game() -> void:
 	_touch_dock.hide()
 	rack_row.add_child(_touch_dock)
 	_board_tools_button = _button(_touch_dock, "Board tools", _toggle_board_tools, "Minimap, letter finder and move breakdown")
+	_controller_glyph(_board_tools_button, "View")
 	_board_tools_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(_touch_dock, "Cancel draft", _clear).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_board_tools_drawer = PanelContainer.new()
@@ -893,6 +908,7 @@ func _build_game() -> void:
 		face.tile_reordered.connect(_drop_reorder)
 		face.custom_minimum_size = Vector2(54, 57)
 		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		face.add_theme_font_size_override("font_size", 20)
 		face.add_theme_color_override("font_color", Color("#1a282a"))
 		face.add_theme_color_override("font_hover_color", Color("#1a282a"))
@@ -1896,8 +1912,11 @@ func _show_quick_start() -> void:
 	help_box.add_child(guide)
 	_button(help_box, "Replay first-run guidance", func() -> void: _set_guidance("pending"); dialog.hide(); dialog.queue_free())
 	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
 	dialog.close_requested.connect(dialog.queue_free)
+	_controller_glyph(dialog.get_ok_button(), "A")
 	dialog.popup_centered(Vector2i(570, 460))
+	dialog.get_ok_button().grab_focus.call_deferred()
 
 
 func _show_playtest_report() -> void:
@@ -1975,10 +1994,10 @@ func _build_dialogs() -> void:
 	var controller := AcceptDialog.new()
 	controller.title = "Controller controls"
 	controller.dialog_text = "A selects and places. B backs out. X undoes. Y adopts or confirms.\n" + \
-		"D-pad or left stick moves. Click left stick to switch rack and board.\n" + \
-		"D-pad ↑/↓ reorders in the rack. Bumpers change slice. Triggers zoom.\n" + \
+		"Left stick moves the board cursor. D-pad sets writing direction. L3 switches rack and board.\n" + \
+		"D-pad ←/→ selects tiles and ↑/↓ reorders in the rack. Bumpers change slice. Triggers zoom.\n" + \
 		"Right stick orbits. Click it to fit, or hold the click while moving it to pan.\n" + \
-		"View/Select opens board tools and HUD focus. Choose Direction, then use the D-pad.\n" + \
+		"View/Select opens board tools and HUD focus. On an empty cell, A opens the rack.\n" + \
 		"Menu/Start pauses. Button labels follow the standard logical mapping."
 	add_child(controller)
 	_button(settings_box, "Controller controls", func() -> void:
@@ -2077,9 +2096,11 @@ func _build_dialogs() -> void:
 	_powers_dialog.ok_button_text = "Close"
 	_powers_dialog.get_cancel_button().hide()
 	add_child(_powers_dialog)
+	_controller_glyph(_powers_dialog.get_ok_button(), "B")
 	var powers_scroll := ScrollContainer.new()
 	powers_scroll.custom_minimum_size = Vector2(500, 365)
 	powers_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	powers_scroll.follow_focus = true
 	_powers_dialog.add_child(powers_scroll)
 	_powers_box = VBoxContainer.new()
 	_powers_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2107,11 +2128,25 @@ func _build_dialogs() -> void:
 	_blank_choice.item_selected.connect(func(index: int) -> void:
 		_blank_input.text = _blank_choice.get_item_text(index))
 	_assign.add_child(_blank_choice)
+	var blank_ok := _assign.get_ok_button()
+	var blank_cancel := _assign.get_cancel_button()
+	_blank_choice.focus_neighbor_bottom = _blank_choice.get_path_to(blank_ok)
+	blank_ok.focus_neighbor_top = blank_ok.get_path_to(_blank_choice)
+	blank_cancel.focus_neighbor_top = blank_cancel.get_path_to(_blank_choice)
+	blank_ok.focus_neighbor_left = blank_ok.get_path_to(blank_cancel)
+	blank_ok.focus_neighbor_right = blank_ok.get_path_to(blank_cancel)
+	blank_cancel.focus_neighbor_left = blank_cancel.get_path_to(blank_ok)
+	blank_cancel.focus_neighbor_right = blank_cancel.get_path_to(blank_ok)
+	_controller_glyph(blank_ok, "A")
+	_controller_glyph(blank_cancel, "B")
 	_assign.confirmed.connect(_apply_blank)
 	_blank_input.text_submitted.connect(func(_value: String) -> void:
 		_assign.hide()
 		_apply_blank())
-	_assign.canceled.connect(func() -> void: _pending_blank_id = 0)
+	_assign.canceled.connect(func() -> void:
+		_pending_blank_id = 0
+		if input_device == "controller" and session != null:
+			_focus_rack.call_deferred(_pad_slot))
 	_exchange_dialog = ConfirmationDialog.new()
 	_exchange_dialog.title = "Exchange rack tiles"
 	_exchange_dialog.dialog_text = "Choose tiles to replace. This uses the stage’s exchange."
@@ -2178,9 +2213,9 @@ func _layout_for_window() -> void:
 		control.custom_minimum_size.y = primary_target
 	var rack_target := primary_target
 	if phone:
-		rack_target = clampf((size.x - 430.0) / LexifoldRulesContent.MAX_RACK_CAPACITY, 48.0, primary_target)
-	for tile_button in rack_buttons:
-		tile_button.custom_minimum_size = Vector2(rack_target, primary_target) if _mobile_layout else Vector2(54, 57)
+		rack_target = clampf((size.x - 442.0) / LexifoldRulesContent.MAX_RACK_CAPACITY, 48.0, primary_target)
+	_rack_face_size = Vector2(rack_target, primary_target) if _mobile_layout else Vector2(54, 57)
+	_update_rack_focus()
 	confirm_button.custom_minimum_size.y = primary_target
 	if _mobile_layout:
 		var available := size - Vector2(56, 48)
@@ -2348,7 +2383,7 @@ func _update_guidance() -> void:
 			else:
 				_guide_key = "opening"
 				_guide_heading.text = "Build through the centre"
-				var instructions := "Click the left stick to reach the rack, then press A to select and place. View opens tools; choose Direction, then use the D-pad." if input_device == "controller" else (
+				var instructions := "Move with the left stick and aim with the D-pad. On a cell, press A to open the rack, then press A to place a tile." if input_device == "controller" else (
 					"Tap or drag a tile to the grid. Hold the selected cell to choose the writing direction." if input_device == "touch" else "The centre cell is selected. Type or drag tiles from the rack.")
 				_guide.text = "Build words to meet your stage target. " + instructions
 				_guide_target = view
@@ -2666,6 +2701,7 @@ func _update_rack(editable: bool) -> void:
 		button.add_theme_stylebox_override("hover", _style(Color("#fff0d7"), MINT, 6))
 		button.add_theme_stylebox_override("pressed", _style(Color("#99d3bf"), MINT, 6))
 		button.add_theme_stylebox_override("disabled", _style(Color("#2d4147"), Color("#4b6669"), 6))
+	_update_rack_focus()
 
 
 func _continue_standard_stage() -> void:
@@ -2917,15 +2953,15 @@ func _place_id(id: int, cell: Vector3i) -> void:
 		_pending_blank_id = id
 		_pending_blank_cell = cell
 		_blank_input.clear()
-		_assign.popup_centered(Vector2i(300, 140))
 		var use_picker := input_device in ["touch", "controller"]
 		_blank_input.visible = not use_picker
 		_blank_choice.visible = use_picker
 		_assign.dialog_text = "Choose a letter." if use_picker else "Enter one letter from A to Z."
+		_assign.popup_centered(Vector2i(300, 145))
 		if use_picker:
 			_blank_choice.select(0)
 			_blank_input.text = "A"
-			_blank_choice.grab_focus()
+			_blank_choice.grab_focus.call_deferred()
 		else:
 			_blank_input.grab_focus()
 	else:
@@ -3315,6 +3351,7 @@ func _show_powers() -> void:
 				_powers_dialog.hide()
 				_inspect_boon(id)).custom_minimum_size.y = 56
 	_powers_dialog.popup_centered(Vector2i(565, 498))
+	_link_dialog_buttons(_powers_dialog, _powers_box, true)
 
 
 func _choose_boon_target(action: String) -> void:
@@ -3421,7 +3458,97 @@ func _target_blessing(id: String) -> void:
 		if option.get_parent() == null:
 			dialog.add_child(option)
 			option.hide()
+	_controller_glyph(dialog.get_ok_button(), "A")
+	_controller_glyph(dialog.get_cancel_button(), "B")
 	dialog.popup_centered(Vector2i(480, 220))
+	_link_dialog_buttons(dialog, box, true)
+	for choice in choices:
+		choice.toggled.connect(func(_value: bool) -> void: _link_dialog_buttons(dialog, box))
+	letters.item_selected.connect(func(_index: int) -> void: _link_dialog_buttons(dialog, box))
+
+
+class DialogControllerInput extends Node:
+	var route: Callable
+
+	func _input(event: InputEvent) -> void:
+		var dialog := get_parent() as Window
+		if dialog.visible and route.call(dialog, event):
+			dialog.set_input_as_handled()
+
+
+func _attach_dialog_controller(child: Node) -> void:
+	if child is AcceptDialog or child is PopupPanel:
+		var adapter := DialogControllerInput.new()
+		adapter.route = _route_dialog_pad
+		child.add_child.call_deferred(adapter)
+
+
+func _route_dialog_pad(dialog: Window, event: InputEvent) -> bool:
+	_observe_dialog_input(event)
+	var direction := Vector2i.ZERO
+	if event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_B:
+			dialog.hide()
+			if dialog is AcceptDialog:
+				dialog.canceled.emit()
+			return true
+		direction = PAD_DIRECTIONS.get(event.button_index, Vector2i.ZERO)
+	elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		var stick: Vector2i = dialog.get_meta("navigation_stick", Vector2i.ZERO)
+		var axis := 0 if event.axis == JOY_AXIS_LEFT_X else 1
+		var value := int(signf(event.axis_value)) if absf(event.axis_value) >= 0.48 else 0
+		if stick[axis] != value:
+			direction[axis] = value
+			stick[axis] = value
+			dialog.set_meta("navigation_stick", stick)
+		if direction == Vector2i.ZERO:
+			return true
+	if direction == Vector2i.ZERO:
+		return false
+	var focus := dialog.gui_get_focus_owner()
+	if focus == null:
+		return false
+	var side: Side = {Vector2i.UP: SIDE_TOP, Vector2i.DOWN: SIDE_BOTTOM,
+		Vector2i.LEFT: SIDE_LEFT, Vector2i.RIGHT: SIDE_RIGHT}[direction]
+	var next := focus.find_valid_focus_neighbor(side)
+	if next == null:
+		return false
+	next.grab_focus()
+	return true
+
+
+func _observe_dialog_input(event: InputEvent) -> void:
+	var previous := input_device
+	if (event is InputEventJoypadButton and event.pressed) or \
+			(event is InputEventJoypadMotion and absf(event.axis_value) >= 0.48):
+		_activate_pad(event.device)
+	elif event is InputEventKey and event.pressed:
+		input_device = "keyboard"
+	elif event is InputEventScreenTouch and event.pressed:
+		input_device = "touch"
+	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+		input_device = "mouse"
+	if previous != input_device:
+		_refresh_controller_glyphs()
+
+
+func _link_dialog_buttons(dialog: AcceptDialog, content: Control, start := false) -> void:
+	var controls: Array[BaseButton] = []
+	for child in content.find_children("*", "BaseButton", true, false):
+		if child.is_visible_in_tree() and not child.disabled:
+			controls.append(child)
+	var ok := dialog.get_ok_button()
+	var cancel: Button = dialog.get_cancel_button() if dialog is ConfirmationDialog else null
+	if not ok.disabled:
+		controls.append(ok)
+	if cancel != null and cancel.visible:
+		controls.append(cancel)
+	for index in controls.size():
+		var button := controls[index]
+		button.focus_neighbor_top = button.get_path_to(controls[posmod(index - 1, controls.size())])
+		button.focus_neighbor_bottom = button.get_path_to(controls[(index + 1) % controls.size()])
+	if start and not controls.is_empty():
+		controls[0].grab_focus.call_deferred()
 
 
 func _request_pass() -> void:
@@ -3482,6 +3609,7 @@ func _update_practice_resume() -> void:
 
 func _set_reduced_motion(value: bool) -> void:
 	_reduced_motion = value
+	_update_rack_focus()
 	_motion_setting.set_pressed_no_signal(value)
 	view.reduced_motion = value
 	minimap.reduced_motion = value
@@ -3633,9 +3761,7 @@ func _direction_control() -> void:
 		_change_axis()
 
 
-func _open_direction() -> void:
-	if not _can_edit() or not session.cursor_selected:
-		return
+func _projected_direction_steps() -> Array[Vector3i]:
 	var cell := session.cursor
 	var axes := LexifoldGrid.legal_axes(session.plane())
 	var first: Vector3i = LexifoldGrid.POSITIVE_STEPS[axes[0]]
@@ -3652,7 +3778,20 @@ func _open_direction() -> void:
 		second = step
 	var right := first if a.x >= 0.0 else -first
 	var down := second if b.y >= 0.0 else -second
-	_direction_steps.assign([-down, -right, right, down])
+	return [-down, -right, right, down]
+
+
+func _choose_pad_direction(direction: Vector2i) -> void:
+	var index := [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN].find(direction)
+	if not session.choose_direction(_projected_direction_steps()[index]):
+		_notice = "Keep the draft on one line, or clear it to turn."
+		_refresh()
+
+
+func _open_direction() -> void:
+	if not _can_edit() or not session.cursor_selected:
+		return
+	_direction_steps = _projected_direction_steps()
 	for index in _direction_buttons.size():
 		var step := _direction_steps[index]
 		var axis_name := "X" if step.x else ("Y" if step.y else "Z")
@@ -3914,9 +4053,14 @@ func _input(event: InputEvent) -> void:
 			_focus_zone = 0
 		input_device = "touch"
 	if input_device != previous_device:
+		_refresh_controller_glyphs()
+		_update_rack_focus()
 		_update_guidance()
 		if session != null and _game_page.visible:
 			_refresh()
+	if _menu_page.visible and _route_title_pad(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton and event.pressed and not _direction_wheel.visible:
 		if event.button_index == JOY_BUTTON_B and (_pause.visible or _progress_overlay.visible or _new_run_panel.visible):
 			_mobile_back()
@@ -4054,6 +4198,31 @@ func _key(event: InputEventKey) -> bool:
 func _focus_board() -> void:
 	_focus_zone = 0
 	view.grab_focus()
+	_update_rack_focus()
+
+
+func _focus_rack(slot: int, step := 1) -> void:
+	var count := session.rack_order.size()
+	if count == 0:
+		return
+	var next := clampi(slot, 0, count - 1)
+	while next >= 0 and next < count:
+		if not rack_buttons[next].disabled:
+			_focus_zone = 1
+			_pad_slot = next
+			rack_buttons[next].grab_focus()
+			_update_rack_focus()
+			return
+		next += step
+	if _focus_zone != 1 and step == 1 and slot > 0:
+		_focus_rack(mini(slot - 1, count - 1), -1)
+
+
+func _update_rack_focus() -> void:
+	for index in rack_buttons.size():
+		var tile := rack_buttons[index]
+		var focused := input_device == "controller" and _focus_zone == 1 and index == _pad_slot and not tile.disabled and _game_page.visible
+		tile.set_controller_focus(focused, _rack_face_size, _reduced_motion)
 
 
 func _activate_pad(id: int) -> void:
@@ -4069,6 +4238,7 @@ func _activate_pad(id: int) -> void:
 func _joy_connection_changed(id: int, connected: bool) -> void:
 	if not connected and id == _pad_device:
 		_pad_device = -1
+		_menu_stick = Vector2i.ZERO
 		_pad_primary_held = false
 		_pad_pan_used = false
 		_pad_direction = Vector2i.ZERO
@@ -4088,6 +4258,56 @@ func _first_pad_control(parent: Node) -> Control:
 	return null
 
 
+func _route_title_pad(event: InputEvent) -> bool:
+	var direction := Vector2i.ZERO
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		var previous := _menu_stick
+		var axis := 0 if event.axis == JOY_AXIS_LEFT_X else 1
+		_menu_stick[axis] = int(signf(event.axis_value)) if absf(event.axis_value) >= 0.48 else 0
+		if _menu_stick[axis] == 0 or _menu_stick[axis] == previous[axis]:
+			return true
+		direction[axis] = _menu_stick[axis]
+		_activate_pad(event.device)
+		_refresh_controller_glyphs()
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_B:
+			var root_menu := not _new_run_panel.visible
+			for child in get_children():
+				if child is Window and child.visible:
+					root_menu = false
+					break
+			_mobile_back()
+			if root_menu:
+				_menu_new_run_button.grab_focus()
+			return true
+		direction = PAD_DIRECTIONS.get(event.button_index, Vector2i.ZERO)
+	if direction == Vector2i.ZERO:
+		return false
+	_sync_pad_focus()
+	var scope := _new_run_panel if _new_run_panel.visible else _main_menu_panel
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or not scope.is_ancestor_of(focus):
+		return true
+	var next: Control
+	var nearest := INF
+	var origin := focus.get_global_rect().get_center()
+	for candidate in scope.find_children("*", "Control", true, false):
+		if candidate == focus or candidate.focus_mode != Control.FOCUS_ALL or not candidate.is_visible_in_tree() \
+				or (candidate is BaseButton and candidate.disabled):
+			continue
+		var delta: Vector2 = candidate.get_global_rect().get_center() - origin
+		var forward := delta.dot(Vector2(direction))
+		if forward <= 2.0:
+			continue
+		var cost := forward + absf(delta.cross(Vector2(direction))) * 4.0
+		if cost < nearest:
+			nearest = cost
+			next = candidate
+	if next != null:
+		next.grab_focus()
+	return true
+
+
 func _sync_pad_focus() -> void:
 	if input_device != "controller" or _direction_wheel.visible:
 		return
@@ -4095,7 +4315,7 @@ func _sync_pad_focus() -> void:
 	if _progress_overlay.visible:
 		scope = _progress_overlay
 	elif _menu_page.visible:
-		scope = _new_run_panel if _new_run_panel.visible else _menu_page
+		scope = _new_run_panel if _new_run_panel.visible else _main_menu_panel
 	if scope == null:
 		return
 	var focus := get_viewport().gui_get_focus_owner()
@@ -4126,6 +4346,12 @@ func _pad(button: int) -> bool:
 	if button == JOY_BUTTON_RIGHT_STICK:
 		_pad_pan_used = false
 		return true
+	if button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		dispatch(Action.SLICE, -1 if button == JOY_BUTTON_LEFT_SHOULDER else 1)
+		return true
+	if button == JOY_BUTTON_X:
+		dispatch(Action.UNDO)
+		return true
 	if _focus_zone == 2:
 		if button == JOY_BUTTON_B or button == JOY_BUTTON_LEFT_STICK:
 			if _board_tools_drawer.visible:
@@ -4135,35 +4361,40 @@ func _pad(button: int) -> bool:
 		return false
 	match button:
 		JOY_BUTTON_A:
+			if not _can_edit():
+				return true
 			if _focus_zone == 1:
-				dispatch(Action.SELECT_TILE, _pad_slot)
-				_focus_zone = 0
-				view.grab_focus()
-			else:
+				if _pad_slot < session.rack_order.size() and not rack_buttons[_pad_slot].disabled:
+					_focus_board()
+					dispatch(Action.SELECT_TILE, _pad_slot)
+			elif session.selected_id != 0 or session.state.board.occupied(session.cursor) or session.provisional_at(session.cursor) != null:
 				dispatch(Action.SELECT_CELL, session.cursor)
+			else:
+				session.focus_cell(session.cursor, true)
+				_focus_rack(_pad_slot)
 		JOY_BUTTON_B:
-			if session.selected_id != 0:
+			if _focus_zone == 1:
+				_focus_board()
+				session.focus_cell(session.cursor)
+			elif session.selected_id != 0:
 				session.select_tile(0)
 			elif session.provisional_at(session.cursor) != null:
 				dispatch(Action.RETURN_TILE, {"cell": session.cursor,
 					"id": session.provisional_at(session.cursor).tile_id})
 			else:
 				dispatch(Action.CLEAR)
-		JOY_BUTTON_X: dispatch(Action.UNDO)
-		JOY_BUTTON_LEFT_SHOULDER: dispatch(Action.SLICE, -1)
-		JOY_BUTTON_RIGHT_SHOULDER: dispatch(Action.SLICE, 1)
 		JOY_BUTTON_LEFT_STICK: _cycle_focus()
-		JOY_BUTTON_DPAD_LEFT: dispatch(Action.MOVE, Vector2i.LEFT)
-		JOY_BUTTON_DPAD_RIGHT: dispatch(Action.MOVE, Vector2i.RIGHT)
-		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
-			if _focus_zone == 1 and not session.rack_order.is_empty():
-				var target := clampi(_pad_slot + (1 if button == JOY_BUTTON_DPAD_UP else -1),
-					0, session.rack_order.size() - 1)
-				if target != _pad_slot:
-					session.move_rack_tile(session.rack_order[_pad_slot], target)
-					_pad_slot = target
-			else:
-				dispatch(Action.MOVE, Vector2i.UP if button == JOY_BUTTON_DPAD_UP else Vector2i.DOWN)
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			var direction: Vector2i = PAD_DIRECTIONS[button]
+			if _focus_zone == 1:
+				if direction.x != 0:
+					dispatch(Action.MOVE, direction)
+				elif not session.rack_order.is_empty():
+					var target := clampi(_pad_slot - direction.y, 0, session.rack_order.size() - 1)
+					if target != _pad_slot and session.move_rack_tile(session.rack_order[_pad_slot], target):
+						_focus_rack(target)
+			elif _can_edit():
+				_choose_pad_direction(direction)
 		_: return false
 	return true
 
@@ -4237,6 +4468,8 @@ func _poll_gamepad(delta: float) -> void:
 		var changed := input_device != "controller"
 		_activate_pad(id)
 		if changed:
+			_refresh_controller_glyphs()
+			_update_rack_focus()
 			_update_guidance()
 	var active_camera := minimap if minimap.has_focus() and _map_visible else view
 	if _focus_zone != 2 or active_camera == minimap:
@@ -4268,13 +4501,10 @@ func _pad_cursor(left: Vector2, delta: float) -> void:
 
 
 func _cycle_focus() -> void:
-	_focus_zone = 1 if _focus_zone == 0 and not session.rack_order.is_empty() else 0
-	if _focus_zone == 1:
-		_pad_slot = clampi(_pad_slot, 0, session.rack_order.size() - 1)
-		if not rack_buttons[_pad_slot].disabled:
-			rack_buttons[_pad_slot].grab_focus()
+	if _focus_zone == 0:
+		_focus_rack(_pad_slot)
 	else:
-		view.grab_focus()
+		_focus_board()
 
 
 func _move_focus(direction: Vector2i) -> void:
@@ -4283,9 +4513,8 @@ func _move_focus(direction: Vector2i) -> void:
 	if _focus_zone == 1:
 		if session.rack_order.is_empty():
 			return
-		_pad_slot = clampi(_pad_slot + direction.x, 0, session.rack_order.size() - 1)
-		if not rack_buttons[_pad_slot].disabled:
-			rack_buttons[_pad_slot].grab_focus()
+		if direction.x != 0:
+			_focus_rack(_pad_slot + direction.x, direction.x)
 		return
 	if not view.can_pick_plane():
 		return
@@ -4348,7 +4577,52 @@ func _button(parent: Container, value: String, callback: Callable, tip := "") ->
 	button.custom_minimum_size = Vector2(44, 44)
 	parent.add_child(button)
 	button.pressed.connect(callback)
+	_controller_glyph(button)
 	return button
+
+
+func _controller_glyph(button: Button, binding := "") -> void:
+	if not button.is_in_group("controller_glyphs"):
+		button.add_to_group("controller_glyphs")
+		button.focus_entered.connect(func() -> void: _sync_controller_glyph(button))
+		button.focus_exited.connect(func() -> void: _sync_controller_glyph(button))
+	if not binding.is_empty():
+		button.set_meta("controller_binding", binding)
+	_sync_controller_glyph(button)
+
+
+func _refresh_controller_glyphs() -> void:
+	for node in get_tree().get_nodes_in_group("controller_glyphs"):
+		if is_ancestor_of(node):
+			_sync_controller_glyph(node)
+
+
+func _sync_controller_glyph(button: Button) -> void:
+	var binding: String = button.get_meta("controller_binding", "")
+	if binding.is_empty() and button.has_focus():
+		binding = "A"
+	if input_device != "controller" or binding.is_empty():
+		button.icon = null
+		return
+	if not _pad_glyphs.has(binding):
+		var path: String = {
+			"A": "M 6,15 L 10,5 L 14,15 M 8,11 H 12",
+			"B": "M 7,15 V 5 H 10 Q 15,5 13,10 Q 16,15 10,15 Z M 7,10 H 12",
+			"X": "M 6,6 L 14,14 M 6,14 L 14,6",
+			"Y": "M 6,5 L 10,10 L 14,5 M 10,10 V 15",
+			"LB": "M 7,6 V 14 H 11 M 14,14 V 6 H 17 Q 21,6 19,10 Q 22,14 17,14 Z M 14,10 H 18",
+			"RB": "M 6,14 V 6 H 9 Q 14,6 12,10 H 6 M 9,10 L 12,14 M 15,14 V 6 H 18 Q 22,6 20,10 Q 23,14 18,14 Z M 15,10 H 19",
+			"D-pad": "M 8,4 H 12 V 8 H 16 V 12 H 12 V 16 H 8 V 12 H 4 V 8 H 8 Z",
+			"View": "M 7,12 H 4 V 5 H 13 V 8 M 8,8 H 16 V 15 H 8 Z",
+			"Menu": "M 5,6 H 15 M 5,10 H 15 M 5,14 H 15",
+		}[binding]
+		var width := 26 if binding in ["LB", "RB"] else 20
+		var shape := '<rect x="1" y="1" width="%d" height="18" rx="%d" fill="#0d1821" stroke="#8ce8ef"/>' % [width - 2, 4 if width == 26 else 9]
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="20">%s<path d="%s" fill="none" stroke="#f1f6ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' % [width, shape, path]
+		var image := Image.new()
+		if image.load_svg_from_string(svg) == OK:
+			_pad_glyphs[binding] = ImageTexture.create_from_image(image)
+	button.icon = _pad_glyphs.get(binding)
 
 
 func _style(fill: Color, stroke: Color, radius: int) -> StyleBoxFlat:

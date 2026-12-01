@@ -1,4 +1,4 @@
-Lexifold 0.1.0-alpha.10 | Private Android playtest
+Lexifold 0.1.0-alpha.11 | Private Android playtest
 
 Use the ARM64 APK on an Android phone or tablet. The APK requires Android 7.0 or later. Use Files to open it and follow Android's normal prompt to allow installation from that source. Updates require the same package ID and signing certificate. Keep the original installation if Android reports a signing mismatch, and contact the developer.
 
@@ -6,7 +6,7 @@ Launch Lexifold in landscape. Choose New Run and start on Normal or Easy. Build 
 
 Tap a rack tile and a construction cell, or drag a tile above your finger to the highlighted cell. A drop creates a draft. Confirm word commits it. Cancel draft clears it. Drag across the rack to reorder. Drag empty board space to orbit, pinch to zoom, and move two fingers together to pan. Use camera presets and slice arrows for precision. Board tools opens the map, letter finder, and score breakdown on phones. Tablets keep these tools visible. Open Powers to inspect or activate Blessings, or see acquired Boons.
 
-Hold the selected construction cell to choose one of the four writing directions. On a controller, use View/Select to focus the HUD, then choose Direction and press a D-pad direction. L3 switches rack and board. Press Y to adopt a Revelation hint, then press Y again to confirm the editable draft.
+Hold the selected construction cell to choose one of the four writing directions. On a controller, move between cells with the left stick and choose the writing direction with the D-pad. Shoulders change slices. Press A on an empty cell to open the rack, then press A on a tile to place it in the draft. L3 switches rack and board manually. Press Y to adopt a Revelation hint, then press Y again to confirm the editable draft.
 
 Tap a reward to inspect it and choose a rack tile if required. Select Boon confirms. Swipe the deck for more cards. Android Back returns from the shop to the current reward and target.
 
